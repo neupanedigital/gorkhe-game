@@ -6,24 +6,21 @@
   <meta name="theme-color" content="#101913" />
   <meta name="description" content="गोर्खे — गोरखा र नुवाकोटको परिवेशमा आधारित नेपाली खुला संसारको एक्सन खेल।" />
   <title>गोर्खे — नेपाली एक्सन खेल</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=2" />
 </head>
 <body>
   <main id="game-shell" aria-label="गोर्खे खेल">
     <canvas id="game" aria-label="गोर्खे खेल मैदान"></canvas>
 
     <section id="start-screen" class="overlay visible" aria-labelledby="game-title">
-      <div class="mountains" aria-hidden="true"></div>
       <div class="start-card">
-        <p class="eyebrow">एक नेपाली खुला संसारको कथा</p>
+        <p class="eyebrow">गोरखा · नुवाकोट · तुवे</p>
         <h1 id="game-title">गोर्खे</h1>
-        <p class="tagline">माटोको कसम। न्यायको लडाइँ।</p>
         <div class="story">
-          <p>गोरखा दरबारबाट हराएको ऐतिहासिक खुकुरी नुवाकोट हुँदै तुवे नाकातिर लगिँदैछ। गाउँ, परिवार र इतिहास जोगाउने जिम्मा अब अर्जुनको काँधमा छ।</p>
+          <p>गोरखा दरबारको ऐतिहासिक खुकुरी हराएको छ। अर्जुनसँगै नुवाकोट र तुवेका पहाडी बाटो हुँदै त्यसको खोजी गर्नुहोस्।</p>
         </div>
         <button id="start-btn" class="primary">खेल सुरु गर्नुहोस्</button>
         <button id="how-btn" class="secondary">कसरी खेल्ने?</button>
-        <p class="notice">यो GTA-जस्तो अनुभूति दिने मौलिक, 2D खेल प्रोटोटाइप हो।</p>
       </div>
     </section>
 
@@ -33,7 +30,7 @@
         <h2 id="help-title">कसरी खेल्ने?</h2>
         <div class="controls-grid">
           <div><kbd>W A S D</kbd><span>हिँड्ने / गाडी चलाउने</span></div>
-          <div><kbd>माउस</kbd><span>निशाना लगाउने</span></div>
+          <div><kbd>Q / R</kbd><span>क्यामेरा घुमाउने, वा माउसको दायाँ बटन थिचेर तान्ने</span></div>
           <div><kbd>SPACE</kbd><span>आक्रमण / गोली</span></div>
           <div><kbd>E</kbd><span>कुरा गर्ने / उठाउने</span></div>
           <div><kbd>F</kbd><span>गाडी चढ्ने वा झर्ने</span></div>
@@ -41,6 +38,7 @@
           <div><kbd>M</kbd><span>नक्सा खोल्ने</span></div>
           <div><kbd>P</kbd><span>खेल रोक्ने</span></div>
         </div>
+        <p class="touch-help">मोबाइलमा दृश्यमा औँला तानेर क्यामेरा घुमाउनुहोस्।</p>
         <button id="help-back" class="primary">बुझें</button>
       </div>
     </section>
@@ -77,6 +75,7 @@
       <p>हालको मिसन</p>
       <h3 id="mission-title">दरबारको बोलावट</h3>
       <span id="mission-text">गोरखा दरबारमा दुर्गा दाइलाई भेट्नुहोस्।</span>
+      <span id="mission-distance" class="mission-distance"></span>
       <div class="mission-progress"><i id="mission-progress"></i></div>
     </aside>
 
@@ -85,13 +84,15 @@
     <div id="toast" class="toast"></div>
     <div id="crosshair" aria-hidden="true"></div>
 
-    <div id="mobile-controls" aria-hidden="true">
+    <div id="mobile-controls">
       <div id="stick-zone"><div id="stick-knob"></div></div>
       <div class="action-buttons">
         <button data-action="attack">हान</button>
         <button data-action="interact">कुरा</button>
         <button data-action="vehicle">गाडी</button>
         <button data-action="weapon">हतियार</button>
+        <button data-action="map">नक्सा</button>
+        <button data-action="pause">रोक</button>
       </div>
     </div>
 
@@ -106,6 +107,7 @@
       </div>
     </div>
   </main>
-  <script src="game.js"></script>
+  <script src="scene.js?v=2"></script>
+  <script src="game.js?v=2"></script>
 </body>
 </html>

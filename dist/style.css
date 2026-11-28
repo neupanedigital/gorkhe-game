@@ -101,3 +101,49 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .tagline { margin: 8px 0 10px; }
   .notice { display: none; }
 }
+
+#game { touch-action: none; }
+#game-shell:not(.playing) #mobile-controls { display: none; }
+#start-screen {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: clamp(24px, 7vw, 110px);
+  background: linear-gradient(90deg, #10120ef5 0%, #10120ec4 29%, #10120e28 67%, #10120e08 100%),
+    #24241b url('assets/cover.png') center 47% / cover no-repeat;
+  backdrop-filter: none;
+}
+#start-screen::before { background: linear-gradient(0deg, #0b100b86, transparent 44%); pointer-events: none; }
+.start-card {
+  align-self: center;
+  width: min(36rem, 50vw);
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+}
+.start-card .eyebrow { color: #edcd8a; font-size: .92rem; letter-spacing: .08em; margin-bottom: 20px; }
+#game-title { font-size: clamp(5rem, 12vw, 10.5rem); line-height: 1.06; letter-spacing: -.05em; text-shadow: 0 7px 35px #0009; }
+.start-card .story { margin: 18px 0 20px; max-width: 29rem; font-size: clamp(1rem, 1.55vw, 1.18rem); color: #f1ece2; }
+.start-card button { display: block; width: min(18rem, 100%); }
+.mission-box .mission-distance { display: block; color: #f0cb78; margin-top: 5px; }
+.touch-help { color: #c7d0c8; font-size: .9rem; }
+.subtitle { bottom: 9%; }
+#help-screen .panel { max-height: calc(100dvh - 48px); overflow: auto; }
+@media (max-width: 700px) {
+  #start-screen {
+    align-items: end;
+    padding: 22px;
+    background-image: linear-gradient(0deg, #10120ef7 0%, #10120ecc 32%, #10120e03 78%), url('assets/cover.png');
+    background-position: 68% center;
+  }
+  .start-card { width: min(28rem, 100%); align-self: end; }
+  .start-card .eyebrow { margin-bottom: 8px; }
+  #game-title { font-size: clamp(4.5rem, 20vw, 7rem); }
+  .start-card .story { margin-top: 6px; }
+  .mission-box { top: 10px; right: 10px; bottom: auto; width: min(40vw, 230px); }
+  .subtitle { bottom: 27%; }
+  .prompt { bottom: 38%; }
+  .action-buttons { grid-template-columns: repeat(3, 45px); }
+  .action-buttons button { width: 45px; height: 45px; }
+}
