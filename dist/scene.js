@@ -20,9 +20,11 @@
     const skyline = load('assets/sky.png');
     const flora = load('assets/flora.png');
     const walkCycle = load('assets/walk.png');
+    const houseAtlas = load('assets/nepali-house-materials.png');
+    const fightAtlas = load('assets/fight-poses.png');
     let frame;
     let objects = [];
-    let personFrames, floraFrames, walkFrames;
+    let personFrames, floraFrames, walkFrames, fightFrames;
     const ground = [];
     const roadMesh = [];
     const vegetation = [];
@@ -96,24 +98,29 @@
         return rgb(150 + light, 133 + light, 102 + light);
       }, 3.2);
     }
+    ribbon([[520, 1510], [522, 1380], [520, 1292]], 31, '#8f7e61', 3.4);
+    const square = [at(465, 1300, 4), at(566, 1300, 4), at(563, 1373, 4), at(474, 1378, 4)];
 
     for (let i = 0; i < 1250; i++) {
       const x = randomAt(i, 26) * world.w, y = randomAt(i, 323) * world.h;
       const nearRoad = roadDistance(x, y);
-      if (nearRoad < 36 || Math.abs(x - riverX(y)) < 55) continue;
+      if (nearRoad < 36 || Math.abs(x - riverX(y)) < 55 || (Math.abs(x - 520) < 68 && y > 1280 && y < 1510)) continue;
       const roll = randomAt(i, 55);
       const tree = roll > .73 && !buildings.some(b => Math.abs(x - b.x) < b.w/2 + 10 && Math.abs(y - b.y) < b.h/2 + 10);
       vegetation.push({ x, y, size: tree ? 42 + roll * 55 + randomAt(i, 91) * 46 : 7 + roll * 12, tree, roll });
     }
 
     for (const b of buildings) {
-      if (roadDistance(b.x, b.y) < 30) continue;
-      structures.push({ x: b.x, y: b.y, w: b.w, l: b.h * .78, h: 27 + b.h * .35, angle: b.rot, type: 'house', stone: b.pi % 3 === 0 });
+      if (roadDistance(b.x, b.y) < 30 || (Math.abs(b.x - 520) < 145 && b.y > 1230 && b.y < 1570)) continue;
+      const village = b.pi === 6 || b.pi === 8 ? 'brick' : b.pi === 4 || b.pi === 3 ? 'stone' : null;
+      const style = village || ['stone', 'plaster', 'brick'][Math.floor(randomAt(b.x, b.y) * 3)];
+      structures.push({ x: b.x, y: b.y, w: b.w, l: b.h * .78, h: 30 + b.h * .46, angle: b.rot, style });
     }
     structures.push(
-      { x: 425, y: 1410, w: 91, l: 64, h: 55, angle: .12, stone: true },
-      { x: 593, y: 1383, w: 64, l: 52, h: 48, angle: -.2, stone: false },
-      { x: 477, y: 1260, w: 75, l: 55, h: 60, angle: .10, stone: true }
+      { x: 419, y: 1404, w: 108, l: 68, h: 84, angle: -.08, style: 'stone' },
+      { x: 618, y: 1374, w: 91, l: 66, h: 76, angle: .09, style: 'plaster' },
+      { x: 458, y: 1232, w: 90, l: 62, h: 87, angle: .13, style: 'brick' },
+      { x: 576, y: 1200, w: 89, l: 65, h: 69, angle: -.12, style: 'stone' }
     );
     vegetation.push(
       { x: 365, y: 1330, size: 129, tree: true, roll: .88 },
@@ -124,7 +131,7 @@
     for (const p of places.filter(place => place.landmark)) {
       const tiers = p.landmark === 'सीमा चौकी' ? 1 : 3;
       for (let i = 0; i < tiers; i++) {
-        structures.push({ x: p.x, y: p.y, w: 122 - i * 32, l: 72 - i * 17, h: 30, lift: i * 28, angle: .07, type: 'house', stone: false });
+        structures.push({ x: p.x, y: p.y, w: 122 - i * 32, l: 72 - i * 17, h: 30, lift: i * 29, angle: .07, style: 'brick', tier: tiers > 1 });
       }
     }
 
@@ -200,6 +207,50 @@
       }
     }
 
+    function texturedFace(points, material, shade = 0) {
+      if (!houseAtlas.complete || !houseAtlas.naturalWidth) return;
+      const projected = points.map(point => project(...point));
+      if (projected.some(point => point === null)) return;
+      if (projected.every(p => p.x < 0) || projected.every(p => p.x > frame.w)
+        || projected.every(p => p.y < 0) || projected.every(p => p.y > frame.h)) return;
+      const width = Math.floor(houseAtlas.naturalWidth / 2);
+      const height = Math.floor(houseAtlas.naturalHeight / 2);
+      const sx = material % 2 * width + 3;
+      const sy = Math.floor(material / 2) * height + 3;
+      const interpolate = (u, v) => points[0].map((a, i) => mix(mix(a, points[1][i], u), mix(points[3][i], points[2][i], u), v));
+      const span = Math.max(...projected.map(p => p.x)) - Math.min(...projected.map(p => p.x));
+      const subdivisions = span > 190 ? 3 : span > 75 ? 2 : 1;
+      const grid = Array.from({ length: subdivisions + 1 }, (_, row) =>
+        Array.from({ length: subdivisions + 1 }, (_, col) => project(...interpolate(col / subdivisions, row / subdivisions))));
+      const sw = (width - 6) / subdivisions;
+      const sh = (height - 6) / subdivisions;
+      function triangle(a, b, c, col, row, flip) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.closePath();
+        ctx.clip();
+        ctx.transform(b.x - a.x, b.y - a.y, c.x - a.x, c.y - a.y, a.x, a.y);
+        if (flip) {
+          ctx.translate(1, 1);
+          ctx.scale(-1, -1);
+        }
+        ctx.drawImage(houseAtlas, sx + col * sw, sy + row * sh, sw, sh, 0, 0, 1, 1);
+        ctx.restore();
+      }
+      for (let row = 0; row < subdivisions; row++) {
+        for (let col = 0; col < subdivisions; col++) {
+          const [a, b] = [grid[row][col], grid[row][col + 1]];
+          const [d, c] = [grid[row + 1][col], grid[row + 1][col + 1]];
+          triangle(a, b, d, col, row, false);
+          triangle(c, d, b, col, row, true);
+        }
+      }
+      if (shade) polygon(points, `rgba(27,23,19,${shade})`);
+    }
+
     function sky() {
       const { w, h, yaw } = frame;
       const gradient = ctx.createLinearGradient(0, 0, 0, h * .7);
@@ -271,6 +322,60 @@
       }
     }
 
+    function houseWall(face, i, h, style, close, front) {
+      const panel = (a, b, lo, hi, color) => polygon([face(a, lo), face(b, lo), face(b, hi), face(a, hi)], color);
+      const surface = (a, b, lo, hi, color, tile, shade) => {
+        const points = [face(a, hi), face(b, hi), face(b, lo), face(a, lo)];
+        polygon(points, color);
+        texturedFace(points, tile, shade);
+      };
+      const shade = [.21, .12, .055, .27][i];
+      const brick = style === 'brick';
+      const plaster = style === 'plaster';
+      const color = brick ? '#a5654d' : plaster ? '#c29a66' : '#887b68';
+      const base = plaster ? h * .14 : h * .08;
+      surface(0, 1, -9, base, '#72695b', 0, shade + .15);
+      surface(0, 1, base, h, color, brick ? 1 : plaster ? 3 : 0, shade);
+      panel(0, 1, h * .46, h * .49, brick ? '#423027' : '#87482e');
+      panel(0, 1, h * .88, h * .965, '#1e17144d');
+      if (plaster) panel(0, 1, base, base + h * .055, '#8f3e28');
+      const timber = brick ? '#38251b' : '#493126';
+      const trim = plaster ? '#ded2af' : brick ? '#6d402c' : '#8a6b4c';
+
+      function window(a, b, lo, hi) {
+        panel(a - .022, b + .022, lo - .025*h, hi + .032*h, trim);
+        panel(a, b, lo, hi, '#271d16');
+        panel(a + .018, b - .018, lo + .027*h, hi - .018*h, '#191816');
+        panel(a - .029, b + .029, lo - .036*h, lo - .017*h, timber);
+        if (!close) return;
+        for (let col = 1; col <= 3; col++) {
+          const t = mix(a, b, col / 4);
+          panel(t - .004, t + .004, lo, hi, '#76583e');
+        }
+        for (let row = 1; row <= 2; row++) {
+          const t = mix(lo, hi, row / 3);
+          panel(a, b, t - .004*h, t + .004*h, '#76583e');
+        }
+      }
+      if (h >= 51 && front) {
+        window(.13, .29, h * .60, h * .80);
+        window(.42, .57, h * .60, h * .80);
+        window(.70, .86, h * .60, h * .80);
+        window(.14, .28, h * .20, h * .35);
+        window(.71, .86, h * .20, h * .35);
+      } else {
+        window(.16, .31, h * .43, h * .71);
+        window(.69, .84, h * .43, h * .71);
+      }
+      if (front) {
+        panel(.382, .618, .01*h, .415*h, trim);
+        panel(.406, .594, .01*h, .383*h, timber);
+        panel(.428, .571, .01*h, .364*h, '#241b16');
+        panel(.493, .506, .02*h, .363*h, '#71533c');
+        if (close) panel(.524, .539, h * .165, h * .186, '#bc9656');
+      }
+    }
+
     function box(o, palette, outfit) {
       const { x, y, w, l, h, angle } = o;
       const z = height(x, y) + (o.lift || 0), c = Math.cos(angle), s = Math.sin(angle);
@@ -281,53 +386,64 @@
         (a, b) => p((.5 - a) * w, l/2, b),
         (a, b) => p(-w/2, (.5 - a) * l, b)
       ];
-      const visible = faces.map((face, i) => {
+      const isVisible = face => {
         const a = face(0, 0), b = face(1, 0);
-        const front = (b[0] - a[0]) * (frame.y - a[1]) - (b[1] - a[1]) * (frame.x - a[0]);
-        return { face, i, front };
-      }).filter(f => f.front <= 0);
-      const panel = (face, a, b, low, hi, color) => polygon([face(a, low), face(b, low), face(b, hi), face(a, hi)], color);
-      for (const { face, i } of visible) {
-        panel(face, 0, 1, -8, h, palette[i]);
+        return (b[0] - a[0]) * (frame.y - a[1]) - (b[1] - a[1]) * (frame.x - a[0]) <= 0;
+      };
+      const close = nearby(x, y, 485);
+      for (const [i, face] of faces.entries()) {
+        if (!isVisible(face)) continue;
         if (outfit === 'house') {
-          const close = Math.hypot(x - frame.x, y - frame.y) < 445;
-          const courses = close ? 8 : 4;
-          for (let k = 1; k <= courses; k++) {
-            const low = h * k / (courses + 1);
-            panel(face, 0, 1, low, low + .5, '#28221b3c');
-            if (close) {
-              for (let j = 1; j < 8; j++) {
-                const a = (j - (k % 2) * .5) / 8;
-                panel(face, a, a + .008, low - h / (courses + 1), low, '#32282044');
-              }
-            }
-          }
-          panel(face, .12, .31, h * .46, h * .78, '#ddc096');
-          panel(face, .15, .28, h * .50, h * .74, '#39322a');
-          panel(face, .67, .85, h * .46, h * .78, '#ddc096');
-          panel(face, .70, .82, h * .50, h * .74, '#39322a');
-          panel(face, .42, .58, 0, h * .59, '#3b281f');
+          houseWall(face, i, h, o.style, close, i % 2 === 0);
         } else {
-          panel(face, .13, .87, h * .50, h * .86, '#a9c3c5');
-          panel(face, 0, 1, 0, h * .24, '#232523');
+          const panel = (a, b, low, hi, color) => polygon([face(a, low), face(b, low), face(b, hi), face(a, hi)], color);
+          panel(0, 1, -8, h, palette[i]);
+          panel(.13, .87, h * .50, h * .86, '#a9c3c5');
+          panel(0, 1, 0, h * .24, '#232523');
         }
       }
-      if (outfit === 'house') {
-        const eaves = h - 2, peak = h + Math.min(w, l) * .29;
-        const left = [p(-w*.58,-l*.61,eaves), p(w*.58,-l*.61,eaves), p(w*.53,0,peak), p(-w*.53,0,peak)];
-        const right = [p(-w*.53,0,peak), p(w*.53,0,peak), p(w*.58,l*.61,eaves), p(-w*.58,l*.61,eaves)];
-        polygon([p(-w*.51,-l*.51,h-2),p(-w*.51,l*.51,h-2),p(-w*.51,0,peak)], '#554034');
-        polygon([p(w*.51,-l*.51,h-2),p(w*.51,l*.51,h-2),p(w*.51,0,peak)], '#6e4e3c');
-        for (const [roof, tone] of [[left, '#55463f'], [right, '#796457']]) {
-          polygon(roof, tone);
-          for (let k = 1; k < 6; k++) {
-            const atRoof = (a,b,t) => a.map((v, i) => mix(v,b[i],t));
-            const t = k / 6;
-            polygon([atRoof(roof[0],roof[3],t),atRoof(roof[1],roof[2],t),atRoof(roof[1],roof[2],t+.014),atRoof(roof[0],roof[3],t+.014)], '#131a1948');
+      if (outfit !== 'house') {
+        polygon([p(-w/2,-l/2,h),p(w/2,-l/2,h),p(w/2,l/2,h),p(-w/2,l/2,h)], '#777a73');
+        return;
+      }
+      const eaves = h - (o.tier ? 5 : 2);
+      const peak = h + Math.min(w, l) * (o.tier ? .22 : .39);
+      const hip = w * (o.style === 'plaster' || o.tier ? .37 : .53);
+      const nw = p(-w*.62, -l*.67, eaves), ne = p(w*.62, -l*.67, eaves);
+      const sw = p(-w*.62, l*.67, eaves), se = p(w*.62, l*.67, eaves);
+      const rw = p(-hip, 0, peak), re = p(hip, 0, peak);
+      if (isVisible(faces[3])) polygon([sw, nw, rw], '#534337');
+      if (isVisible(faces[1])) polygon([ne, se, re], '#58483c');
+      for (const [edgeA, edgeB] of [[nw, ne], [sw, se]]) {
+        const lower = point => [point[0], point[1], point[2] - 4];
+        polygon([edgeA, edgeB, lower(edgeB), lower(edgeA)], '#302820');
+        if (!close) continue;
+        for (let i = 1; i < 11; i++) {
+          const u = (i / 11 - .5) * w;
+          const side = edgeA === nw ? -1 : 1;
+          polygon([p(u,side*l*.51,h-4),p(u+1.4,side*l*.51,h-4),p(u+1.4,side*l*.62,eaves-3),p(u,side*l*.62,eaves-3)], '#382c22');
+        }
+      }
+      for (const [roof, bright] of [[[rw, re, ne, nw], false], [[rw, re, se, sw], true]]) {
+        polygon(roof, bright ? '#6c645a' : '#514941');
+        texturedFace(roof, 2, bright ? .10 : .29);
+      }
+      polygon([p(-hip,-1.1,peak),p(hip,-1.1,peak),p(hip,1.1,peak+1),p(-hip,1.1,peak+1)], '#86796a');
+      if (!o.lift && close) {
+        for (const sign of [-1, 1]) {
+          if (!isVisible(faces[sign < 0 ? 0 : 2])) continue;
+          polygon([p(-w*.17,sign*l*.50,1),p(w*.17,sign*l*.50,1),p(w*.19,sign*l*.66,1),p(-w*.19,sign*l*.66,1)], '#9d8f77');
+          if (h < 60 || o.style !== 'brick') continue;
+          const v = sign * l * .59;
+          const base = h * .51;
+          polygon([p(-w*.44,sign*l/2,base),p(w*.44,sign*l/2,base),p(w*.44,v,base),p(-w*.44,v,base)], '#725340');
+          polygon([p(-w*.44,v,base-3),p(w*.44,v,base-3),p(w*.44,v,base),p(-w*.44,v,base)], '#3c2a21');
+          polygon([p(-w*.44,v,base+h*.095),p(w*.44,v,base+h*.095),p(w*.44,v,base+h*.12),p(-w*.44,v,base+h*.12)], '#513626');
+          for (let i = 0; i < 13; i++) {
+            const u = (i / 12 - .5) * w * .87;
+            polygon([p(u,v,base),p(u+1,v,base),p(u+1,v,base+h*.10),p(u,v,base+h*.10)], '#674935');
           }
         }
-      } else {
-        polygon([p(-w/2,-l/2,h),p(w/2,-l/2,h),p(w/2,l/2,h),p(-w/2,l/2,h)], '#777a73');
       }
     }
 
@@ -341,18 +457,37 @@
       const view = Math.round((Math.atan2(frame.y - o.y, frame.x - o.x) - direction) / (Math.PI/2));
       const index = (view + 8) % 4;
       const frameIndex = Math.floor(time * 8) % 4;
-      const walkFrame = isPlayer && moving && index === 2 && walkFrames?.[0]?.[frameIndex];
-      const crop = walkFrame || personFrames?.[row]?.[index];
+      const strike = o.strike;
+      const phase = strike ? 1 - strike.left / strike.duration : 0;
+      const extension = strike ? Math.sin(Math.PI * phase) : 0;
+      const recoil = o.hit ? o.hit / .22 : 0;
+      const sideward = Math.sin(direction - frame.yaw);
+      const hitSide = Math.sin((o.hitAngle || 0) - frame.yaw);
+      const guard = enemy && o.target && Math.hypot(o.x - o.target.x, o.y - o.target.y) < 56;
+      const fightPose = !o.dead && (strike || (guard && !moving))
+        ? fightFrames?.[index === 2 ? 1 : 0]?.[Number(phase > .36 && phase < .77)] : null;
+      const walkFrame = isPlayer && !strike && moving && index === 2 && walkFrames?.[0]?.[frameIndex];
+      const crop = fightPose || walkFrame || personFrames?.[row]?.[index];
       const ph = p.y - head.y;
       if (ph < 3 || ph > frame.h * 1.4) return;
-      shadow(o.x, o.y, 19, z);
+      shadow(o.x, o.y, o.dead ? 28 : 19, z);
       const pw = ph * (crop ? crop[2] / crop[3] : .36);
       ctx.save();
-      ctx.translate(p.x + step * ph * .016, p.y - Math.abs(step) * ph * .025);
-      ctx.rotate(step * .023 + (isPlayer && o.attackCd > .2 ? .07 : 0));
-      if (enemy) ctx.filter = o.hit > 0 ? 'sepia(.35) saturate(1.5) brightness(1.24)' : 'sepia(.12) hue-rotate(320deg) brightness(.82)';
+      ctx.translate(p.x + ph * (step * .016 + sideward * extension * .11 + hitSide * recoil * .10),
+        p.y - Math.abs(step) * ph * .025 + recoil * ph * .025);
+      const fall = o.dead ? Math.min(1, o.knockout * 3.8) * 1.48 : 0;
+      ctx.rotate(step * .023 + sideward * extension * .12 + hitSide * recoil * .20 + (hitSide < 0 ? -fall : fall));
+      if (enemy) {
+        ctx.filter = o.side ? 'sepia(.36) hue-rotate(322deg) saturate(1.5) brightness(.91)' : 'saturate(.72) brightness(.82)';
+      }
       if (crop) {
-        if (walkFrame) {
+        if (fightPose) {
+          const mirror = index !== 2 && sideward < 0;
+          if (mirror) ctx.scale(-1, 1);
+          const center = index === 2 || phase < .35 || phase >= .77 ? .5 : .37;
+          ctx.drawImage(fightAtlas, ...crop, -pw * center, -ph, pw, ph);
+          if (mirror) ctx.scale(-1, 1);
+        } else if (walkFrame) {
           if (frameIndex >= 2) ctx.scale(-1, 1);
           ctx.drawImage(walkCycle, ...crop, -pw / 2, -ph, pw, ph);
           if (frameIndex >= 2) ctx.scale(-1, 1);
@@ -376,29 +511,30 @@
         ctx.ellipse(0, -ph*.89, pw*.28, ph*.11, 0, 0, TAU);
         ctx.fill();
       }
-      if (isPlayer && (o.attackCd > .08 || o.weapon === 2)) {
+      if (isPlayer && (strike || o.weapon === 2)) {
+        const weapon = strike?.weapon ?? o.weapon;
         const side = index === 3 ? -1 : 1;
-        const swing = o.weapon === 2 ? -.2 : -.55 + o.attackCd * 2.3;
+        const swing = weapon === 2 ? -.2 : -.9 + phase * 2.1;
         ctx.translate(side * pw * .28, -ph * .49);
         ctx.rotate(side * swing);
-        ctx.fillStyle = o.weapon === 2 ? '#252724' : '#c0c3b6';
-        if (o.weapon === 2) {
+        ctx.fillStyle = weapon === 2 ? '#252724' : '#c0c3b6';
+        if (weapon === 2) {
           ctx.fillRect(0, -ph * .10, side * ph * .11, ph * .038);
           ctx.fillRect(0, -ph * .077, side * ph * .037, ph * .06);
         } else {
           ctx.beginPath();
           ctx.moveTo(0, 0);
-          ctx.quadraticCurveTo(side * ph * .14, -ph * .065, side * ph * (o.weapon ? .18 : .075), -ph * (o.weapon ? .31 : .17));
+          ctx.quadraticCurveTo(side * ph * .14, -ph * .065, side * ph * (weapon ? .18 : .075), -ph * (weapon ? .31 : .17));
           ctx.quadraticCurveTo(side * ph * .05, -ph * .09, -side * ph * .017, 0);
           ctx.fill();
         }
       }
       ctx.restore();
-      if (enemy) {
+      if (enemy && !o.dead) {
         const bw = clamp(ph * .44, 18, 55);
         ctx.fillStyle = '#251b18';
         ctx.fillRect(p.x - bw/2, head.y - 10, bw, 4);
-        ctx.fillStyle = '#d0654a';
+        ctx.fillStyle = o.side ? '#e1a56d' : '#87b1b4';
         ctx.fillRect(p.x - bw/2, head.y - 10, bw * o.health / o.maxHealth, 4);
       }
     }
@@ -429,6 +565,7 @@
       personFrames ??= readAtlas(sprites, 4, [0, .32, .66, 1]);
       floraFrames ??= readAtlas(flora, 3, [0, 1]);
       walkFrames ??= readAtlas(walkCycle, 4, [0, 1]);
+      fightFrames ??= readAtlas(fightAtlas, 2, [0, .5, 1]);
       sky();
       const inFrame = (x, y, margin = 0) => {
         if (!nearby(x, y, far + margin)) return false;
@@ -440,6 +577,10 @@
       const tiles = ground.filter(o => inFrame(o.x, o.y, 100)).sort((a, b) => order(b.x,b.y) - order(a.x,a.y));
       for (const tile of tiles) polygon(tile.pts, tile.color, true);
       for (const road of roadMesh) if (inFrame(road.x, road.y, 55)) polygon(road.pts, road.color);
+      if (inFrame(520, 1338, 72)) {
+        polygon(square, '#918471');
+        texturedFace(square, 0, .12);
+      }
       for (const stone of pathStones) {
         const [x, y, z] = stone.point;
         if (!nearby(x, y, 530) || !inFrame(x, y)) continue;
@@ -462,18 +603,26 @@
       });
       for (const o of structures) add(o, 90, () => {
         if (blocksPlayer(o, Math.hypot(o.w, o.l) * .56)) ctx.globalAlpha *= .25;
-        const palette = o.stone ? ['#b2a58d','#978973','#8e8270','#a99a83'] : ['#a9765a','#925b48','#794e3c','#99604a'];
-        box(o, palette, 'house');
+        box(o, null, 'house');
       });
       for (const v of state.vehicles) add(v, 35, () => {
         shadow(v.x, v.y, v.w*.62, height(v.x, v.y));
         box({ ...v, l:v.h, h:v.type === 'मोटरसाइकल' ? 20 : 29, angle:v.a, lift:5 }, [v.color,v.color,v.color,v.color], 'vehicle');
       });
       for (const [i, n] of state.npcs.entries()) add(n, 24, () => person(n, n.model ?? (i % 3), n.walk || 0, !n.stationary, time, false));
-      for (const e of state.enemies) if (!e.dead) add(e, 20, () => {
-        const angle = Math.atan2(player.y - e.y, player.x - e.x);
-        const moving = Math.hypot(player.y - e.y, player.x - e.x) > 48;
-        person(e, e.boss ? 2 : 0, angle, moving, time, true);
+      for (const e of state.enemies) if (!e.dead || e.knockout < 3.8) {
+        add(e, 32, () => {
+          if (e.dead) ctx.globalAlpha *= clamp((3.8 - e.knockout) * 2.5, 0, 1);
+          person(e, e.boss ? 2 : 0, e.angle, e.moving, time, true);
+        });
+      }
+      for (const spark of state.particles) add(spark, 10, () => {
+        const p = project(spark.x, spark.y, height(spark.x, spark.y) + 30 + spark.life * 25);
+        if (!p) return;
+        ctx.globalAlpha *= clamp(spark.life * 2.2, 0, 1);
+        ctx.fillStyle = spark.color;
+        const size = clamp(spark.size * p.scale * .45, 1, 8);
+        ctx.fillRect(p.x, p.y, size, size * .56);
       });
       for (const b of state.bullets) add(b, 10, () => {
         const p = project(b.x, b.y, height(b.x, b.y) + 37);
