@@ -21,20 +21,19 @@
     const flora = load('assets/flora.png');
     const walkCycle = load('assets/walk.png');
     const houseAtlas = load('assets/nepali-house-materials.png');
+    const roadAtlas = load('assets/road-materials.png');
     const fightAtlas = load('assets/fight-poses.png');
     let frame;
     let objects = [];
     let personFrames, floraFrames, walkFrames, fightFrames;
     const ground = [];
     const roadMesh = [];
+    const streets = [];
+    const roadside = [];
     const vegetation = [];
     const structures = [];
-    const pathStones = [];
     const cell = 64;
     const far = 1600;
-    const tilt = .20;
-    const sinTilt = Math.sin(tilt);
-    const cosTilt = Math.cos(tilt);
     const riverX = y => 1590 + y * .075 + Math.sin(y / 220) * 84;
 
     function height(x, y) {
@@ -50,8 +49,8 @@
       const t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy), 0, 1);
       return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t);
     }
-    const segments = roads.flatMap(road => road.slice(1).map((b, i) => [road[i], b]));
-    const roadDistance = (x, y) => Math.min(...segments.map(([a, b]) => segmentDistance(x, y, a, b)));
+    const segments = roads.flatMap(road => road.points.slice(1).map((b, i) => [road.points[i], b, road.width]));
+    const vergeDistance = (x, y) => Math.min(...segments.map(([a, b, width]) => segmentDistance(x, y, a, b) - width));
     const nearby = (x, y, range) => Math.abs(x - frame.x) < range && Math.abs(y - frame.y) < range;
 
     for (let x = -1000; x < world.w + 1000; x += cell) {
@@ -75,13 +74,6 @@
           const side = (x, y, w) => at(x + nx * w, y + ny * w, offset);
           const tint = typeof color === 'function' ? color(ax, ay) : color;
           roadMesh.push({ x: ax, y: ay, pts: [side(ax, ay, -width), side(bx, by, -width), side(bx, by, width), side(ax, ay, width)], color: tint });
-          if (width === 24) {
-            for (let k = 0; k < 5; k++) {
-              const t = randomAt(ax + k, ay), cross = (randomAt(ay + k, ax) - .5) * 45;
-              const point = side(mix(ax, bx, t), mix(ay, by, t), cross);
-              pathStones.push({ point, size: 1 + randomAt(ax + k, ay + k) * 3, color: k % 2 ? '#665c4828' : '#e2d0aa66' });
-            }
-          }
         }
       }
     }
@@ -91,27 +83,61 @@
       return [riverX(y), y];
     });
     ribbon(river, 43, (x, y) => rgb(49, 102 + 11 * randomAt(x, y), 110 + 17 * randomAt(y, x)), 2);
-    for (const road of roads) {
-      ribbon(road, 31, '#726958', 2.6);
-      ribbon(road, 24, (x, y) => {
-        const light = randomAt(x, y) * 6;
-        return rgb(150 + light, 133 + light, 102 + light);
-      }, 3.2);
+    const style = {
+      highway: { fill: '#626666', edge: '#827c6b', material: 0, markings: true },
+      gravel: { fill: '#ac8e62', edge: '#796d4d', material: 1 },
+      runway: { fill: '#737879', edge: '#9a9a81', material: 0, markings: true },
+      apron: { fill: '#a3a29b', edge: '#807d72', material: 3 }
+    };
+    for (const { points, surface, width } of roads) {
+      const paved = style[surface];
+      const sides = points.map(([x, y], i) => {
+        const before = points[i - 1] || points[i], after = points[i + 1] || points[i];
+        const len = Math.hypot(after[0] - before[0], after[1] - before[1]);
+        const nx = (before[1] - after[1]) / len, ny = (after[0] - before[0]) / len;
+        return (offset, lift = 0) => at(x + nx * offset, y + ny * offset, 3.8 + lift);
+      });
+      for (let i = 0; i < sides.length - 1; i++) {
+        const a = sides[i], b = sides[i + 1];
+        const [x, y] = points[i];
+        const strip = (left, right, lift = 0) => [a(left, lift), a(right, lift), b(right, lift), b(left, lift)];
+        const paint = [];
+        if (paved.markings) {
+          paint.push({ points: strip(-width + 3, -width + 4.6, .2), color: '#e6e1ce' },
+            { points: strip(width - 4.6, width - 3, .2), color: '#e6e1ce' });
+          if (i % 3 === 0) paint.push({ points: strip(-.85, .85, .25), color: surface === 'runway' ? '#efede4' : '#e1bb55' });
+          if (surface === 'runway' && (i === 1 || i === sides.length - 3)) {
+            for (const lane of [-.72, -.48, -.24, .24, .48, .72]) {
+              paint.push({ points: strip(lane * width - 2, lane * width + 2, .25), color: '#f5f2e3' });
+            }
+          }
+        }
+        streets.push({ x, y, edge: strip(-width - 6, width + 6, -.2), surface: strip(-width, width),
+          material: paved.material, fill: paved.fill, edgeColor: paved.edge, paint });
+        if (surface === 'highway' && (Math.abs(x - riverX(y)) < 110 || i % 12 === 3)) {
+          for (const side of [-1, 1]) {
+            const edge = width * side + 6 * side;
+            roadside.push({ x, y, pts: [a(edge, 2), a(edge, 13), b(edge, 13), b(edge, 2)] });
+          }
+        }
+      }
     }
-    ribbon([[520, 1510], [522, 1380], [520, 1292]], 31, '#8f7e61', 3.4);
+    ribbon([[520, 1510], [522, 1380], [520, 1292]], 30, '#927d63', 4.1);
     const square = [at(465, 1300, 4), at(566, 1300, 4), at(563, 1373, 4), at(474, 1378, 4)];
 
     for (let i = 0; i < 1250; i++) {
       const x = randomAt(i, 26) * world.w, y = randomAt(i, 323) * world.h;
-      const nearRoad = roadDistance(x, y);
-      if (nearRoad < 36 || Math.abs(x - riverX(y)) < 55 || (Math.abs(x - 520) < 68 && y > 1280 && y < 1510)) continue;
+      if (vergeDistance(x, y) < 14 || Math.abs(x - riverX(y)) < 55
+        || window.GorkheTravel.pads.some(p => Math.hypot(x-p.x, y-p.y) < 50)
+        || (Math.abs(x - 520) < 68 && y > 1280 && y < 1510)) continue;
       const roll = randomAt(i, 55);
       const tree = roll > .73 && !buildings.some(b => Math.abs(x - b.x) < b.w/2 + 10 && Math.abs(y - b.y) < b.h/2 + 10);
       vegetation.push({ x, y, size: tree ? 42 + roll * 55 + randomAt(i, 91) * 46 : 7 + roll * 12, tree, roll });
     }
 
     for (const b of buildings) {
-      if (roadDistance(b.x, b.y) < 30 || (Math.abs(b.x - 520) < 145 && b.y > 1230 && b.y < 1570)) continue;
+      if (vergeDistance(b.x, b.y) < 25 || window.GorkheTravel.pads.some(p => Math.hypot(b.x-p.x, b.y-p.y) < 62)
+        || (Math.abs(b.x - 520) < 145 && b.y > 1230 && b.y < 1570)) continue;
       const village = b.pi === 6 || b.pi === 8 ? 'brick' : b.pi === 4 || b.pi === 3 ? 'stone' : null;
       const style = village || ['stone', 'plaster', 'brick'][Math.floor(randomAt(b.x, b.y) * 3)];
       structures.push({ x: b.x, y: b.y, w: b.w, l: b.h * .78, h: 30 + b.h * .46, angle: b.rot, style });
@@ -122,6 +148,13 @@
       { x: 458, y: 1232, w: 90, l: 62, h: 87, angle: .13, style: 'brick' },
       { x: 576, y: 1200, w: 89, l: 65, h: 69, angle: -.12, style: 'stone' }
     );
+    for (const [cx, cy] of [[2070, 1450], [1870, 720]]) {
+      for (let i = 0; i < 13; i++) {
+        const x = cx + ((i % 5) - 2) * 73, y = cy + 87 + Math.floor(i / 5) * 72;
+        if (vergeDistance(x, y) < 25) continue;
+        structures.push({ x, y, w: 56, l: 54, h: 84 + 36 * randomAt(x, y), angle: .05, style: i % 3 === 0 ? 'brick' : 'plaster', urban: true });
+      }
+    }
     vegetation.push(
       { x: 365, y: 1330, size: 129, tree: true, roll: .88 },
       { x: 652, y: 1360, size: 107, tree: true, roll: .77 },
@@ -168,7 +201,8 @@
       const dx = x - frame.x, dy = y - frame.y;
       const along = dx * frame.cos + dy * frame.sin;
       const down = frame.z - z;
-      return [-dx * frame.sin + dy * frame.cos, down * cosTilt - along * sinTilt, along * cosTilt + down * sinTilt];
+      return [-dx * frame.sin + dy * frame.cos, down * frame.cosTilt - along * frame.sinTilt,
+        along * frame.cosTilt + down * frame.sinTilt];
     }
 
     function screen([x, y, depth]) {
@@ -207,19 +241,19 @@
       }
     }
 
-    function texturedFace(points, material, shade = 0) {
-      if (!houseAtlas.complete || !houseAtlas.naturalWidth) return;
+    function texturedFace(points, material, shade = 0, atlas = houseAtlas, detail = true) {
+      if (!atlas.complete || !atlas.naturalWidth) return;
       const projected = points.map(point => project(...point));
       if (projected.some(point => point === null)) return;
       if (projected.every(p => p.x < 0) || projected.every(p => p.x > frame.w)
         || projected.every(p => p.y < 0) || projected.every(p => p.y > frame.h)) return;
-      const width = Math.floor(houseAtlas.naturalWidth / 2);
-      const height = Math.floor(houseAtlas.naturalHeight / 2);
+      const width = Math.floor(atlas.naturalWidth / 2);
+      const height = Math.floor(atlas.naturalHeight / 2);
       const sx = material % 2 * width + 3;
       const sy = Math.floor(material / 2) * height + 3;
       const interpolate = (u, v) => points[0].map((a, i) => mix(mix(a, points[1][i], u), mix(points[3][i], points[2][i], u), v));
       const span = Math.max(...projected.map(p => p.x)) - Math.min(...projected.map(p => p.x));
-      const subdivisions = span > 190 ? 3 : span > 75 ? 2 : 1;
+      const subdivisions = detail && span > 190 ? 3 : detail && span > 75 ? 2 : 1;
       const grid = Array.from({ length: subdivisions + 1 }, (_, row) =>
         Array.from({ length: subdivisions + 1 }, (_, col) => project(...interpolate(col / subdivisions, row / subdivisions))));
       const sw = (width - 6) / subdivisions;
@@ -237,7 +271,7 @@
           ctx.translate(1, 1);
           ctx.scale(-1, -1);
         }
-        ctx.drawImage(houseAtlas, sx + col * sw, sy + row * sh, sw, sh, 0, 0, 1, 1);
+        ctx.drawImage(atlas, sx + col * sw, sy + row * sh, sw, sh, 0, 0, 1, 1);
         ctx.restore();
       }
       for (let row = 0; row < subdivisions; row++) {
@@ -406,6 +440,13 @@
         polygon([p(-w/2,-l/2,h),p(w/2,-l/2,h),p(w/2,l/2,h),p(-w/2,l/2,h)], '#777a73');
         return;
       }
+      if (o.urban) {
+        polygon([p(-w*.53,-l*.54,h),p(w*.53,-l*.54,h),p(w*.53,l*.54,h),p(-w*.53,l*.54,h)], '#867f6e');
+        for (const v of [-l*.54, l*.54]) {
+          polygon([p(-w*.54,v,h-3),p(w*.54,v,h-3),p(w*.54,v,h+4),p(-w*.54,v,h+4)], '#b9ab8f');
+        }
+        return;
+      }
       const eaves = h - (o.tier ? 5 : 2);
       const peak = h + Math.min(w, l) * (o.tier ? .22 : .39);
       const hip = w * (o.style === 'plaster' || o.tier ? .37 : .53);
@@ -445,6 +486,109 @@
           }
         }
       }
+    }
+
+    function paintVehicle(v) {
+      const helicopter = v.kind === 'heli';
+      const plane = v.kind === 'plane';
+      const a = v.a, c = Math.cos(a), s = Math.sin(a);
+      const z = height(v.x, v.y) + (v.altitude || 0);
+      const point = (x, y, up) => [v.x + x*c - y*s, v.y + x*s + y*c, z + up + x*(v.pitch || 0) + y*(v.bank || 0)];
+      const plot = (color, ...points) => polygon(points.map(p => point(...p)), color);
+      if (!v.altitude || v.altitude < 245) shadow(v.x, v.y, v.w*.55, height(v.x, v.y));
+      if (helicopter || plane) {
+        if (plane) {
+          plot('#cbd9d9', [14,-4,21], [1,-66,17], [-10,-66,17], [-9,-4,21]);
+          plot('#d9e5e2', [14,4,21], [1,66,17], [-10,66,17], [-9,4,21]);
+          plot('#ad4e3d', [-35,-31,18], [-51,-24,20], [-51,24,20], [-35,31,18]);
+          plot('#d27558', [-42,0,15], [-54,0,16], [-51,0,47], [-32,0,30]);
+        } else {
+          plot('#c38759', [-11,-9,23], [-59,-2,20], [-60,2,29], [-14,9,32]);
+          plot('#bc6045', [-54,0,19], [-63,0,22], [-64,0,44], [-57,0,42]);
+          for (const side of [-1, 1]) {
+            const rail = side * 14;
+            plot('#292b29', [-21,rail-1,4], [22,rail-1,4], [22,rail+1,5], [-21,rail+1,5]);
+            plot('#404b46', [-11,rail,4], [-8,rail,4], [-7,rail*.67,13], [-10,rail*.67,13]);
+            plot('#404b46', [10,rail,4], [13,rail,4], [13,rail*.67,13], [10,rail*.67,13]);
+          }
+        }
+        const back = plane ? -44 : -22, nose = plane ? 37 : 29, width = plane ? 9 : 14;
+        plot('#637373', [back,0,15], [-17,-width,10], [19,-width,10], [nose,0,18], [19,width,10], [-17,width,10]);
+        plot(v.color, [back,0,27], [-17,-width,30], [16,-width,30], [nose,0,22], [16,width,30], [-17,width,30]);
+        for (const side of [-1, 1]) {
+          const b = width * side;
+          plot(side < 0 ? '#9a9f9b' : '#b7c0b8', [-17,b,10], [19,b,10], [16,b,30], [-17,b,30]);
+          plot('#375966', [-4,b*1.01,21], [15,b*1.01,21], [13,b*1.01,30], [-6,b*1.01,30]);
+        }
+        plot('#426675', [11,-width,30], [11,width,30], [nose-5,0,25]);
+        if (helicopter) {
+          plot('#3a3b35', [-3,-3,31], [3,-3,31], [3,2,41], [-3,2,41]);
+          const spin = v.rotor || .65;
+          for (const angle of [spin, spin + Math.PI / 2]) {
+            const dx = Math.cos(angle) * 56, dy = Math.sin(angle) * 56;
+            plot('#343630d9', [-dx,-dy,41], [dx,dy,41], [dx-2,dy+3,41], [-dx-2,-dy+3,41]);
+          }
+        } else {
+          plot('#363e3c', [38,-9,19], [39,-1,33], [38,9,24], [38,0,11]);
+          for (const side of [-1, 1]) {
+            plot('#333d3d', [-10,side*7,13], [-8,side*13,5], [1,side*13,5], [2,side*9,13]);
+          }
+        }
+        return;
+      }
+      if (v.type === 'मोटरसाइकल') {
+        for (const dx of [-16,16]) {
+          plot('#292b29', [dx-7,-3,4], [dx+7,-3,4], [dx+7,-3,15], [dx-7,-3,15]);
+          plot('#343935', [dx-7,3,4], [dx+7,3,4], [dx+7,3,15], [dx-7,3,15]);
+        }
+        plot(v.color, [-17,-5,13], [15,-5,12], [9,-4,23], [-10,-4,21]);
+        plot('#252a28', [-14,-5,21], [-2,-5,21], [-2,5,21], [-14,5,21]);
+        return;
+      }
+      for (const x of [-17, 17]) for (const y of [-v.h*.52, v.h*.52]) {
+        plot('#242828', [x-7,y,2], [x+7,y,2], [x+7,y,14], [x-7,y,14]);
+      }
+      box({ ...v, l: v.h, h: 18, angle: a, lift: 7 }, [v.color,v.color,v.color,v.color], 'vehicle');
+      plot('#394f56', [-20,-v.h*.48,26], [8,-v.h*.48,26], [2,-v.h*.38,36], [-17,-v.h*.38,35]);
+      plot('#58737b', [-20,v.h*.48,26], [8,v.h*.48,26], [2,v.h*.38,36], [-17,v.h*.38,35]);
+      plot('#bac6bb', [-17,-v.h*.38,35], [2,-v.h*.38,36], [2,v.h*.38,36], [-17,v.h*.38,35]);
+      plot('#92aeb4', [2,-v.h*.38,36], [8,-v.h*.48,26], [8,v.h*.48,26], [2,v.h*.38,36]);
+      plot('#5d706e', [-20,-v.h*.48,26], [-17,-v.h*.38,35], [-17,v.h*.38,35], [-20,v.h*.48,26]);
+    }
+
+    function paintPad(pad) {
+      const { x, y } = pad;
+      const quad = (a, b, c, d) => [at(x+a,y+b,4.4),at(x+c,y+b,4.4),at(x+c,y+d,4.4),at(x+a,y+d,4.4)];
+      const points = quad(-30,-29,30,29);
+      polygon(points, '#898986');
+      texturedFace(points, 3, .17, roadAtlas, false);
+      const rim = '#edcd67';
+      for (const strip of [quad(-29,-28,29,-26),quad(-29,26,29,28),quad(-29,-28,-27,28),quad(27,-28,29,28)]) polygon(strip, rim);
+      for (const strip of [quad(-9,-12,-6,12),quad(6,-12,9,12),quad(-7,-1,7,2)]) polygon(strip, '#fff3d1');
+    }
+
+    const signs = [
+      { x: 660, y: 1417, name: 'त्रिशूली सहर' }, { x: 744, y: 1504, name: 'हवाई मैदान' },
+      { x: 437, y: 1840, name: 'आरुघाट गाउँ' }, { x: 1280, y: 1835, name: 'बारपाक गाउँ' },
+      { x: 2043, y: 1390, name: 'त्रिशूली सहर' }, { x: 1888, y: 772, name: 'विदुर सहर' }
+    ];
+    function paintSign(sign) {
+      const z = height(sign.x, sign.y);
+      const foot = project(sign.x, sign.y, z);
+      const top = project(sign.x, sign.y, z + 43);
+      if (!foot || !top || top.scale < .40) return;
+      const size = Math.min(1.6, top.scale);
+      ctx.fillStyle = '#4e4c42';
+      ctx.fillRect(foot.x - 1.5 * size, top.y, 3 * size, foot.y - top.y);
+      ctx.fillStyle = '#173e37';
+      ctx.fillRect(top.x - 30*size, top.y - 8*size, 60*size, 16*size);
+      ctx.strokeStyle = '#f5ead2';
+      ctx.lineWidth = size * .7;
+      ctx.strokeRect(top.x - 28*size, top.y - 6*size, 56*size, 12*size);
+      ctx.fillStyle = '#fff3d1';
+      ctx.font = `bold ${Math.max(8, size*6.6)}px system-ui`;
+      ctx.textAlign = 'center';
+      ctx.fillText(sign.name, top.x, top.y + 2.1*size, 53*size);
     }
 
     function person(o, row, direction, moving, time, enemy, isPlayer = false) {
@@ -539,14 +683,14 @@
       }
     }
 
-    function missionMark(target, time) {
+    function missionMark(target, time, tint = '#f5bd51') {
       if (!target) return;
       const p = project(target.x, target.y, height(target.x, target.y) + 103);
       if (!p || p.y > frame.h * .82 || p.x < 30 || p.x > frame.w - 30) return;
       ctx.save();
       ctx.translate(p.x, p.y + Math.sin(time * 3) * 3);
       ctx.rotate(Math.PI/4);
-      ctx.fillStyle = '#f5bd51';
+      ctx.fillStyle = tint;
       ctx.fillRect(-6, -6, 12, 12);
       ctx.strokeStyle = '#282a29';
       ctx.lineWidth = 2;
@@ -557,11 +701,15 @@
     function draw(state) {
       const { player, yaw, w, h, time } = state;
       const cos = Math.cos(yaw), sin = Math.sin(yaw);
-      const follow = player.inVehicle ? 225 : 172, side = state.aiming ? 42 : 16;
+      const aircraft = player.inVehicle?.kind ? player.inVehicle : null;
+      const altitude = aircraft?.altitude || 0;
+      const follow = aircraft ? 257 : player.inVehicle ? 215 : 172;
+      const side = state.aiming ? 42 : aircraft ? 0 : 16;
+      const tilt = aircraft ? .20 + Math.min(.14, altitude * .00035) : .20;
       const shake = state.shake * Math.sin(time * 58) * .65;
       frame = { x: player.x - cos * follow + sin * side, y: player.y - sin * follow - cos * side,
-        z: height(player.x, player.y) + (player.inVehicle ? 103 : 91) + shake,
-        cos, sin, yaw, f: Math.max(h * .89, w * .47), w, h };
+        z: height(player.x, player.y) + altitude + (aircraft ? 125 : player.inVehicle ? 103 : 91) + shake,
+        cos, sin, yaw, sinTilt: Math.sin(tilt), cosTilt: Math.cos(tilt), f: Math.max(h * .89, w * .47), w, h };
       personFrames ??= readAtlas(sprites, 4, [0, .32, .66, 1]);
       floraFrames ??= readAtlas(flora, 3, [0, 1]);
       walkFrames ??= readAtlas(walkCycle, 4, [0, 1]);
@@ -577,19 +725,21 @@
       const tiles = ground.filter(o => inFrame(o.x, o.y, 100)).sort((a, b) => order(b.x,b.y) - order(a.x,a.y));
       for (const tile of tiles) polygon(tile.pts, tile.color, true);
       for (const road of roadMesh) if (inFrame(road.x, road.y, 55)) polygon(road.pts, road.color);
+      for (const road of streets) {
+        if (!inFrame(road.x, road.y, 58)) continue;
+        polygon(road.edge, road.edgeColor, true);
+      }
+      for (const road of streets) {
+        if (!inFrame(road.x, road.y, 58)) continue;
+        polygon(road.surface, road.fill, true);
+        if (nearby(road.x, road.y, 570)) texturedFace(road.surface, road.material, 0, roadAtlas, false);
+        for (const paint of road.paint) polygon(paint.points, paint.color);
+      }
       if (inFrame(520, 1338, 72)) {
         polygon(square, '#918471');
-        texturedFace(square, 0, .12);
+        texturedFace(square, 2, .12, roadAtlas);
       }
-      for (const stone of pathStones) {
-        const [x, y, z] = stone.point;
-        if (!nearby(x, y, 530) || !inFrame(x, y)) continue;
-        const p = project(x, y, z + .5);
-        if (!p || p.scale > 9) continue;
-        const radius = Math.max(.55, p.scale * stone.size);
-        ctx.fillStyle = stone.color;
-        ctx.fillRect(p.x, p.y, radius, radius * .35);
-      }
+      for (const pad of window.GorkheTravel.pads) if (inFrame(pad.x, pad.y, 42)) paintPad(pad);
       objects = [];
       function add(o, margin, paint) {
         if (inFrame(o.x, o.y, margin)) objects.push({ depth: order(o.x, o.y), paint });
@@ -605,10 +755,14 @@
         if (blocksPlayer(o, Math.hypot(o.w, o.l) * .56)) ctx.globalAlpha *= .25;
         box(o, null, 'house');
       });
-      for (const v of state.vehicles) add(v, 35, () => {
-        shadow(v.x, v.y, v.w*.62, height(v.x, v.y));
-        box({ ...v, l:v.h, h:v.type === 'मोटरसाइकल' ? 20 : 29, angle:v.a, lift:5 }, [v.color,v.color,v.color,v.color], 'vehicle');
+      for (const post of roadside) add(post, 55, () => {
+        const [a,b,c,d] = post.pts;
+        polygon([b,c,c.map((v,i)=>i===2?v-3:v),b.map((v,i)=>i===2?v-3:v)], '#b7b9ad');
+        polygon([a,b,[b[0]+1.3,b[1]+1.3,b[2]],[a[0]+1.3,a[1]+1.3,a[2]]], '#838771');
+        polygon([d,c,[c[0]+1.3,c[1]+1.3,c[2]],[d[0]+1.3,d[1]+1.3,d[2]]], '#838771');
       });
+      for (const sign of signs) add(sign, 25, () => paintSign(sign));
+      for (const v of state.vehicles) add(v, 75, () => paintVehicle(v));
       for (const [i, n] of state.npcs.entries()) add(n, 24, () => person(n, n.model ?? (i % 3), n.walk || 0, !n.stationary, time, false));
       for (const e of state.enemies) if (!e.dead || e.knockout < 3.8) {
         add(e, 32, () => {
@@ -645,6 +799,7 @@
       }
       ctx.globalAlpha = 1;
       missionMark(state.target, time);
+      missionMark(state.waypoint, time, '#8dd8f6');
     }
 
     return { draw };

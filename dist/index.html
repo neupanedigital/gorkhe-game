@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101913" />
   <meta name="description" content="गोर्खे — गोरखा र नुवाकोटको परिवेशमा आधारित नेपाली खुला संसारको एक्सन खेल।" />
   <title>गोर्खे — नेपाली एक्सन खेल</title>
-  <link rel="stylesheet" href="style.css?v=2" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <main id="game-shell" aria-label="गोर्खे खेल">
@@ -21,6 +21,8 @@
         </div>
         <button id="start-btn" class="primary">खेल सुरु गर्नुहोस्</button>
         <button id="how-btn" class="secondary">कसरी खेल्ने?</button>
+        <button id="dialogue-sample" class="secondary">अर्जुनको आवाज सुन्नुहोस्</button>
+        <audio id="voice-preview" preload="none" src="assets/voice/intro.wav"></audio>
       </div>
     </section>
 
@@ -31,14 +33,15 @@
         <div class="controls-grid">
           <div><kbd>W A S D</kbd><span>हिँड्ने / गाडी चलाउने</span></div>
           <div><kbd>Q / R</kbd><span>क्यामेरा घुमाउने, वा माउसको दायाँ बटन थिचेर तान्ने</span></div>
-          <div><kbd>SPACE</kbd><span>आक्रमण / गोली</span></div>
+          <div><kbd>SPACE</kbd><span>पैदल हुँदा आक्रमण, उडानमा माथि जाने</span></div>
+          <div><kbd>C</kbd><span>प्लेन वा हेलिकप्टर तल लैजाने</span></div>
           <div><kbd>E</kbd><span>कुरा गर्ने / उठाउने</span></div>
-          <div><kbd>F</kbd><span>गाडी चढ्ने वा झर्ने</span></div>
+          <div><kbd>F</kbd><span>गाडी, प्लेन वा हेलिकप्टर चढ्ने र झर्ने</span></div>
           <div><kbd>1 2 3</kbd><span>खुकुरी, तरबार, बन्दुक</span></div>
           <div><kbd>M</kbd><span>नक्सा खोल्ने</span></div>
           <div><kbd>P</kbd><span>खेल रोक्ने</span></div>
         </div>
-        <p class="touch-help">मोबाइलमा दृश्यमा औँला तानेर क्यामेरा घुमाउनुहोस्।</p>
+        <p class="touch-help">प्लेनमा W ले गति बढाएपछि Space थिच्नुहोस्। मोबाइलमा स्टिक र माथि/तल बटन प्रयोग गर्नुहोस्।</p>
         <button id="help-back" class="primary">बुझें</button>
       </div>
     </section>
@@ -56,7 +59,12 @@
       <div class="map-card">
         <header><div><p class="eyebrow">मध्य पहाड अभियान</p><h2 id="map-title">नेपालको खेल नक्सा</h2></div><button id="map-close" aria-label="नक्सा बन्द गर्नुहोस्">बन्द</button></header>
         <canvas id="map-canvas" width="900" height="560"></canvas>
-        <p>रातो चिन्ह = तपाईं · सुनौलो चिन्ह = मिसन · नक्सा खोल्न/बन्द गर्न <kbd>M</kbd></p>
+        <div class="map-controls">
+          <label>गन्तव्य
+            <select id="travel-target"><option value="">गन्तव्य छान्नुहोस्</option></select>
+          </label>
+          <p>रातो · तपाईं　सुनौलो · मिसन　निलो · हवाई मैदान / हेलिप्याड</p>
+        </div>
       </div>
     </section>
 
@@ -79,6 +87,18 @@
       <div class="mission-progress"><i id="mission-progress"></i></div>
     </aside>
 
+    <div class="travel-hud">
+      <div id="travel-direction" class="travel-direction" hidden></div>
+      <div id="vehicle-status" class="vehicle-status" hidden>
+        <strong id="vehicle-readout"></strong>
+        <span id="vehicle-tip"></span>
+      </div>
+    </div>
+    <div class="sound-controls">
+      <button id="repeat-voice" type="button">संवाद फेरि सुन्नुहोस्</button>
+      <button id="sound-toggle" type="button" aria-pressed="false">आवाज बन्द गर्नुहोस्</button>
+    </div>
+    <audio id="dialogue-audio" preload="auto" src="assets/voice/intro.wav"></audio>
     <div id="subtitle" class="subtitle" role="status"></div>
     <div id="prompt" class="prompt"></div>
     <div id="toast" class="toast"></div>
@@ -89,10 +109,12 @@
       <div class="action-buttons">
         <button data-action="attack">हान</button>
         <button data-action="interact">कुरा</button>
-        <button data-action="vehicle">गाडी</button>
+        <button data-action="vehicle">चढ / झर</button>
         <button data-action="weapon">हतियार</button>
         <button data-action="map">नक्सा</button>
         <button data-action="pause">रोक</button>
+        <button data-lift="up">माथि</button>
+        <button data-lift="down">तल</button>
       </div>
     </div>
 
@@ -107,7 +129,9 @@
       </div>
     </div>
   </main>
-  <script src="scene.js?v=3"></script>
-  <script src="game.js?v=3"></script>
+  <script src="travel.js?v=4"></script>
+  <script src="dialogue.js?v=4"></script>
+  <script src="scene.js?v=4"></script>
+  <script src="game.js?v=4"></script>
 </body>
 </html>

@@ -1,0 +1,22 @@
+(function (root) {
+  'use strict';
+  const lines = {
+    intro: { speaker: 0, text: 'गोरखाको माटो छोएर कसम—हराएको खुकुरी फिर्ता ल्याएरै छाड्छु।' },
+    maya: { speaker: 7, text: 'बाटो लामो छ बाबु, तर हिम्मत नहार।' },
+    tea: { speaker: 4, text: 'एक कप चिया खाएर जानुस्, गोर्खेको जाँगर बढ्छ।' },
+    laure: { speaker: 5, text: 'खुकुरी रिसले होइन, न्यायका लागि चलाउनू।' },
+    sani: { speaker: 7, text: 'हाम्रो गाउँको नाम नक्साभरि चिनाउनु है!' },
+    taxi: { speaker: 4, text: 'त्रिशूलीको बाटो घुमाउरो छ, बिस्तारै चलाउनुस्।' },
+    elder: { speaker: 5, text: 'इतिहास जोगाउने मान्छे नै साँचो गोर्खे हो।' },
+    didi: { speaker: 7, text: 'नुवाकोट दरबारमाथि आजकल शंकास्पद मान्छे देखिन्छन्।' },
+    farmer: { speaker: 4, text: 'हाम्रो माटोको गन्ध संसारमै बेग्लै छ।' },
+    durga: { speaker: 5, text: 'दरबारको खुकुरी हरायो, अर्जुन।' },
+    mission: { speaker: 5, text: 'अर्जुन, ऐतिहासिक खुकुरी तुवेतिर लगिएको छ। पहिले मनकामनाको बाटो सुरक्षित गर।' },
+    rival: { speaker: 4, text: 'यो बाटो अब हाम्रो हो! फर्केर जा!' },
+    pilot: { speaker: 0, text: 'प्लेन उडाउन पहिले गति बढाऊ। हेलिकप्टर भने यही ठाउँबाट सिधै माथि जान्छ।' },
+    city: { speaker: 7, text: 'त्रिशूली सहरमा स्वागत छ। पक्की सडक समात्नुभयो भने विदुर पुग्नुहुन्छ।' },
+    ending: { speaker: 0, text: 'खुकुरी फिर्ता आयो। गोरखाका गाउँ र सहर जोड्ने बाटो फेरि खुल्यो।' }
+  };
+  if (typeof module === 'object') module.exports = lines;
+  else root.GorkheDialogue = lines;
+})(typeof window === 'object' ? window : globalThis);

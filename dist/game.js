@@ -6,6 +6,12 @@
   const mapCanvas = document.getElementById('map-canvas');
   const mapCtx = mapCanvas.getContext('2d');
   const $ = id => document.getElementById(id);
+  const travel = window.GorkheTravel;
+  const dialogue = window.GorkheDialogue;
+  const dialogueAudio = $('dialogue-audio');
+  const dialogueClips = new Map(Object.entries(dialogue).map(([id, clip]) => [clip.text, id]));
+  let muted = false, lastSpoken = null, engine = null, waypoint = null;
+  const touchLift = { up: false, down: false };
   const ui = {
     start: $('start-screen'), help: $('help-screen'), pause: $('pause-screen'), map: $('map-screen'), ending: $('ending'),
     hud: $('hud'), mission: $('mission-box'), healthBar: $('health-bar'), healthText: $('health-text'),
@@ -59,12 +65,7 @@
     { name: 'तुवे नाका', district: 'तुवे क्षेत्र', x: 3380, y: 1820, r: 340, color: '#6c7c4d', landmark: 'सीमा चौकी' }
   ];
 
-  const roads = [
-    [[120,1570],[520,1510],[800,1210],[1110,820],[1450,1010],[1780,720],[2070,1450],[2470,560],[3010,890],[3190,1120],[3380,1820]],
-    [[420,2050],[520,1510],[1310,1880],[2070,1450],[2740,1920],[3380,1820]],
-    [[650,410],[800,1210],[1870,720],[2470,560]],
-    [[2070,1450],[1870,720],[1450,1010]]
-  ];
+  const roads = travel.routes;
 
   const buildings = [];
   function seedBuildings() {
@@ -96,15 +97,9 @@
   ];
 
   const npcLines = [
-    ['माया आमा','बाटो लामो छ बाबु, तर हिम्मत नहार।'],
-    ['चिया साहु','एक कप चिया खाएर जानुस्, गोर्खेको जाँगर बढ्छ।'],
-    ['लाहुरे दाइ','खुकुरी रिसले होइन, न्यायका लागि चलाउनू।'],
-    ['सानी','हाम्रो गाउँको नाम नक्साभरि चिनाउनु है!'],
-    ['ट्याक्सी गुरु','त्रिशूलीको बाटो घुमाउरो छ, बिस्तारै चलाउनुस्।'],
-    ['बाजे','इतिहास जोगाउने मान्छे नै साँचो गोर्खे हो।'],
-    ['दिदी','नुवाकोट दरबारमाथि आजकल शंकास्पद मान्छे देखिन्छन्।'],
-    ['किसान','हाम्रो माटोको गन्ध संसारमै बेग्लै छ।']
-  ];
+    ['माया आमा','maya'], ['चिया साहु','tea'], ['लाहुरे दाइ','laure'], ['सानी','sani'],
+    ['ट्याक्सी गुरु','taxi'], ['बाजे','elder'], ['दिदी','didi'], ['किसान','farmer']
+  ].map(([name, id]) => [name, dialogue[id].text]);
 
   function resetEntities() {
     bullets.length = particles.length = npcs.length = enemies.length = vehicles.length = pickups.length = 0;
@@ -123,13 +118,16 @@
     npcs.push(
       { x: 580, y: 1415, r: 14, name: 'माया आमा', line: npcLines[0][1], model: 1, walk: Math.PI * .66, stationary: true },
       { x: 474, y: 1432, r: 14, name: 'चिया साहु', line: npcLines[1][1], model: 2, walk: .9, stationary: true },
-      { x: 650, y: 459, r: 14, name: 'दुर्गा दाइ', line: 'दरबारको खुकुरी हरायो, अर्जुन।', model: 2, walk: Math.PI / 2, stationary: true }
+      { x: 650, y: 459, r: 14, name: 'दुर्गा दाइ', line: dialogue.durga.text, model: 2, walk: Math.PI / 2, stationary: true },
+      { x: 729, y: 1575, r: 14, name: 'विमान चालक', line: dialogue.pilot.text, model: 2, walk: 2.4, stationary: true },
+      { x: 2088, y: 1488, r: 14, name: 'स्थानीय बासिन्दा', line: dialogue.city.text, model: 1, walk: 1.6, stationary: true }
     );
     vehicles.push(
-      {x:610,y:1550,a:0,color:'#a22931',type:'जीप',speed:0,max:440,w:58,h:32},
+      {x:610,y:1534,a:-.34,color:'#a22931',type:'जीप',speed:0,max:480,w:58,h:32},
       {x:990,y:910,a:-.5,color:'#315b76',type:'मोटरसाइकल',speed:0,max:520,w:45,h:20},
       {x:1980,y:1500,a:.2,color:'#d2a033',type:'ट्याक्सी',speed:0,max:400,w:56,h:30},
-      {x:2700,y:1850,a:1.2,color:'#2f6b49',type:'जीप',speed:0,max:440,w:58,h:32}
+      {x:2700,y:1850,a:1.2,color:'#2f6b49',type:'जीप',speed:0,max:440,w:58,h:32},
+      ...travel.aircraft()
     );
     for(let i=0;i<12;i++) pickups.push({x:rand(150,WORLD.w-150),y:rand(150,WORLD.h-150),type:i%3===0?'ammo':'cash',active:true});
     for (const position of marketRing) {
@@ -141,6 +139,10 @@
     Object.assign(player,{x:520,y:1510,angle:-Math.PI/2,health:100,armor:50,cash:1500,weapon:0,ammo:45,attackCd:0,inVehicle:null,wanted:0,wantedTimer:0,honor:0,invincible:0});
     missionIndex=0; missionKills=0; missionSpawned=false; finished=false; gameTime=0;
     marketRestart = 0;
+    dialogueAudio.pause();
+    lastSpoken = null;
+    waypoint = null;
+    $('travel-target').value = '';
     player.strike = null;
     player.hit = 0;
     camera.yaw=-Math.PI / 2; mouse.x=viewW / 2; walking=false;
@@ -157,27 +159,88 @@
   function initAudio() {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!audioCtx && Audio) audioCtx = new Audio();
+    if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
   }
   function tone(freq=220, duration=.08, type='triangle', volume=.05) {
-    if (!audioCtx) return;
+    if (!audioCtx || muted) return;
     const o=audioCtx.createOscillator(), g=audioCtx.createGain();
     o.type=type; o.frequency.value=freq; g.gain.setValueAtTime(volume,audioCtx.currentTime);
     g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+duration); o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+duration);
   }
   function speak(name, line) {
-    ui.subtitle.innerHTML = `<strong>${name}:</strong> ${line}`;
-    ui.subtitle.classList.add('show'); subtitleTimer=4.5;
-    if ('speechSynthesis' in window) {
-      speechSynthesis.cancel(); const utter=new SpeechSynthesisUtterance(line); utter.lang='ne-NP'; utter.rate=.92; utter.pitch=1; speechSynthesis.speak(utter);
+    lastSpoken = { name, line };
+    const speaker = document.createElement('strong');
+    speaker.textContent = name + ': ';
+    ui.subtitle.replaceChildren(speaker, line);
+    ui.subtitle.classList.add('show');
+    subtitleTimer = 5.7;
+    const clip = dialogueClips.get(line);
+    if (!clip) return;
+    dialogueAudio.pause();
+    dialogueAudio.removeAttribute('data-play-failed');
+    const url = 'assets/voice/' + clip + '.wav';
+    if (dialogueAudio.getAttribute('src') !== url) dialogueAudio.setAttribute('src', url);
+    dialogueAudio.currentTime = 0;
+    if (!muted) dialogueAudio.play().catch(() => { dialogueAudio.dataset.playFailed = 'true'; });
+  }
+  dialogueAudio.addEventListener('loadedmetadata', () => {
+    if (ui.subtitle.classList.contains('show')) subtitleTimer = Math.max(subtitleTimer, dialogueAudio.duration + .6);
+  });
+  $('sound-toggle').onclick = () => {
+    muted = !muted;
+    dialogueAudio.muted = muted;
+    $('sound-toggle').textContent = muted ? 'आवाज खोल्नुहोस्' : 'आवाज बन्द गर्नुहोस्';
+    $('sound-toggle').setAttribute('aria-pressed', String(muted));
+    if (!muted) {
+      initAudio();
+      if (lastSpoken) speak(lastSpoken.name, lastSpoken.line);
     }
+  };
+  $('repeat-voice').onclick = () => {
+    initAudio();
+    if (lastSpoken) speak(lastSpoken.name, lastSpoken.line);
+  };
+  $('dialogue-sample').onclick = () => {
+    const preview = $('voice-preview');
+    preview.currentTime = 0;
+    preview.play().catch(() => {});
+  };
+
+  function updateMotor() {
+    if (!audioCtx) return;
+    const v = running && !paused && !mapOpen && !muted ? player.inVehicle : null;
+    if (!engine && !v) return;
+    if (!engine) {
+      const gain = audioCtx.createGain(), filter = audioCtx.createBiquadFilter();
+      const motor = audioCtx.createOscillator(), pulse = audioCtx.createOscillator();
+      filter.type = 'lowpass';
+      motor.type = 'sawtooth';
+      pulse.type = 'triangle';
+      gain.gain.value = 0;
+      motor.connect(filter);
+      pulse.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      motor.start();
+      pulse.start();
+      engine = { gain, filter, motor, pulse };
+    }
+    const now = audioCtx.currentTime;
+    const speed = v ? Math.abs(v.speed) / v.max : 0;
+    engine.gain.gain.setTargetAtTime(v ? .024 + speed * .048 : 0, now, .11);
+    if (!v) return;
+    engine.motor.frequency.setTargetAtTime((v.kind === 'heli' ? 24 : v.kind === 'plane' ? 76 : 42) + speed * 100, now, .16);
+    engine.pulse.frequency.setTargetAtTime((v.kind === 'heli' ? 12 : 29) + speed * 28, now, .11);
+    engine.filter.frequency.setTargetAtTime(v.kind === 'heli' ? 110 : 162 + speed * 240, now, .14);
   }
   function toast(msg) { ui.toast.textContent=msg; ui.toast.classList.add('show'); toastTimer=2.5; }
 
   function startGame() {
+    $('voice-preview').pause();
     initAudio(); ui.start.classList.remove('visible'); ui.help.classList.remove('visible'); ui.ending.classList.remove('visible');
     $('game-shell').classList.add('playing');
     ui.hud.classList.add('visible'); ui.mission.classList.add('visible'); running=true; paused=false; last=performance.now();
-    speak('अर्जुन','गोरखाको माटो छोएर कसम—हराएको खुकुरी फिर्ता ल्याएरै छाड्छु।'); requestAnimationFrame(loop);
+    speak('अर्जुन', dialogue.intro.text); requestAnimationFrame(loop);
   }
   $('start-btn').onclick=startGame;
   $('how-btn').onclick=()=>{ui.start.classList.remove('visible');ui.help.classList.add('visible');};
@@ -190,12 +253,29 @@
 
   function togglePause() {
     if(!running || mapOpen) return; paused=!paused; ui.pause.classList.toggle('visible',paused); if(!paused) last=performance.now();
+    updateMotor();
   }
   function toggleMap() {
     if(!running || paused) return; mapOpen=!mapOpen; ui.map.classList.toggle('visible',mapOpen); if(mapOpen) drawMap(); else last=performance.now();
+    updateMotor();
   }
+  const targetSelect = $('travel-target');
+  for (const [index, site] of travel.destinations.entries()) targetSelect.add(new Option(site.label, String(index)));
+  targetSelect.onchange = () => {
+    waypoint = targetSelect.value === '' ? null : travel.destinations[Number(targetSelect.value)];
+    drawMap();
+  };
 
   addEventListener('keydown', e=>{
+    if (!running || e.target instanceof HTMLSelectElement) return;
+    if (paused || mapOpen) {
+      if (!e.repeat && e.code === 'KeyM') toggleMap();
+      if (!e.repeat && (e.code === 'KeyP' || e.code === 'Escape')) {
+        if (mapOpen) toggleMap();
+        else togglePause();
+      }
+      return;
+    }
     keys[e.code]=true;
     if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
@@ -207,6 +287,7 @@
     for (const key of Object.keys(keys)) delete keys[key];
     mouse.down = false;
     mouse.dragging = null;
+    touchLift.up = touchLift.down = false;
   });
   canvas.addEventListener('pointermove', e => {
     if (!running || paused || mapOpen) return;
@@ -226,7 +307,7 @@
     } else if (e.button === 0) {
       mouse.x = e.clientX;
       mouse.down = true;
-      attack();
+      if (!player.inVehicle?.kind) attack();
     }
   });
   const releasePointer = e => {
@@ -238,14 +319,42 @@
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
   function setWeapon(i) { player.weapon=i; ui.crosshair.style.display=i===2?'block':'none'; updateHud(); tone(190+i*55,.05); }
+  function nearbyVehicle() {
+    let closest = null, distance = 86;
+    for (const candidate of vehicles) {
+      const gap = dist(player, candidate);
+      if (gap < distance) { closest = candidate; distance = gap; }
+    }
+    return closest;
+  }
+
   function toggleVehicle() {
-    if(!running||paused||mapOpen) return;
-    if(player.inVehicle){ const v=player.inVehicle; player.inVehicle=null; player.x=clamp(v.x+Math.cos(v.a+Math.PI/2)*48,20,WORLD.w-20); player.y=clamp(v.y+Math.sin(v.a+Math.PI/2)*48,20,WORLD.h-20); toast('गाडीबाट झर्नुभयो'); return; }
-    const v=vehicles.find(v=>dist(player,v)<85); if(v){player.inVehicle=v;player.x=v.x;player.y=v.y;toast(`${v.type} चलाउनुभयो`);tone(100,.16,'sawtooth');}
+    if (!running || paused || mapOpen) return;
+    const current = player.inVehicle;
+    if (current) {
+      if (current.kind && (current.altitude > 1 || Math.abs(current.speed) > 72)) {
+        toast('झर्नुअघि जमिनमा ओर्लेर गति घटाउनुहोस्।');
+        return;
+      }
+      current.speed = 0;
+      player.inVehicle = null;
+      player.x = clamp(current.x - Math.sin(current.a) * 52, 20, WORLD.w - 20);
+      player.y = clamp(current.y + Math.cos(current.a) * 52, 20, WORLD.h - 20);
+      toast(`${current.type}बाट झर्नुभयो`);
+      return;
+    }
+    const v = nearbyVehicle();
+    if (!v) return;
+    initAudio();
+    player.inVehicle = v;
+    player.strike = null;
+    player.x = v.x; player.y = v.y;
+    camera.yaw = v.a;
+    toast(`${v.type} चढ्नुभयो`);
   }
 
   function attack() {
-    if(!running||paused||mapOpen||player.attackCd>0) return;
+    if(!running||paused||mapOpen||player.attackCd>0||player.inVehicle?.kind) return;
     const w=weapons[player.weapon]; player.attackCd=w.cooldown;
     player.angle = aimAngle();
     if(player.weapon===2){
@@ -294,7 +403,7 @@
     if(!running||paused||mapOpen) return;
     const mission=missions[missionIndex];
     if(mission&&mission.type==='talk'&&Math.hypot(player.x-mission.target.x,player.y-mission.target.y)<95){
-      speak('दुर्गा दाइ','अर्जुन, ऐतिहासिक खुकुरी तुवेतिर लगिएको छ। पहिले मनकामनाको बाटो सुरक्षित गर।'); completeMission(); return;
+      speak('दुर्गा दाइ', dialogue.mission.text); completeMission(); return;
     }
     const n=npcs.reduce((best,n)=>dist(player,n)<dist(player,best)?n:best,{x:1e9,y:1e9});
     if(dist(player,n)<75){speak(n.name,n.line);return;}
@@ -329,12 +438,12 @@
         name: m.type === 'boss' ? 'भीमसेन' : i % 2 ? 'रातो दल' : 'कालो दल'
       }));
     }
-    speak(m.type==='boss'?'भीमसेन':'तस्कर','यो बाटो अब हाम्रो हो! फर्केर जा!');
+    speak(m.type==='boss'?'भीमसेन':'तस्कर', dialogue.rival.text);
   }
   function completeMission() {
     const old=missions[missionIndex]; player.cash+=600;player.honor+=200;toast(`मिसन पूरा: ${old.title}`);tone(660,.25);setTimeout(()=>tone(880,.3),140);
     missionIndex++;missionKills=0;missionSpawned=false;
-    if(missionIndex>=missions.length){missionIndex=missions.length;finished=true;setTimeout(()=>{ui.ending.classList.add('visible');$('final-score').textContent=`सम्मान: ${ne(player.honor)} · कमाइ: ${money(player.cash)}`;},1200);}
+    if(missionIndex>=missions.length){missionIndex=missions.length;finished=true;setTimeout(()=>{ui.ending.classList.add('visible');$('final-score').textContent=`सम्मान: ${ne(player.honor)} · कमाइ: ${money(player.cash)}`;speak('अर्जुन', dialogue.ending.text);},1200);}
     updateMissionUI();
   }
 
@@ -362,7 +471,10 @@
     camera.shake=Math.max(0,camera.shake-dt*22);
     ui.crosshair.style.left=mouse.x+'px';
     ui.crosshair.style.top=viewH*.52+'px';
+    ui.crosshair.style.display = player.weapon === 2 && !player.inVehicle?.kind ? 'block' : 'none';
     updateHud();
+    updateTravelHud();
+    updateMotor();
   }
   function updatePlayer(dt){
     const turn = Number(!!(keys.KeyR || keys.ArrowRight)) - Number(!!(keys.KeyQ || keys.ArrowLeft));
@@ -381,10 +493,38 @@
   function updateVehicle(v,dt){
     const throttle=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-mobileMove.y;
     const steer=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+mobileMove.x;
+    if (v.kind) {
+      const lift = Number(!!keys.Space || touchLift.up) - Number(!!keys.KeyC || touchLift.down);
+      travel.advanceAir(v, { forward: clamp(throttle, -1, 1), turn: clamp(steer, -1, 1), lift }, WORLD, dt);
+      player.x = v.x; player.y = v.y; player.angle = v.a;
+      camera.yaw = wrapAngle(camera.yaw + wrapAngle(v.a - camera.yaw) * Math.min(1, dt * 5));
+      return;
+    }
     v.speed+=throttle*560*dt;v.speed*=Math.pow(.36,dt);v.speed=clamp(v.speed,-v.max*.38,v.max);v.a+=steer*2.15*dt*clamp(Math.abs(v.speed)/90,.25,1)*(v.speed>=0?1:-1);
     v.x=clamp(v.x+Math.cos(v.a)*v.speed*dt,30,WORLD.w-30);v.y=clamp(v.y+Math.sin(v.a)*v.speed*dt,30,WORLD.h-30);player.x=v.x;player.y=v.y;player.angle=v.a;
     camera.yaw = wrapAngle(camera.yaw + wrapAngle(v.a - camera.yaw) * Math.min(1, dt * 6));
     enemies.forEach(en=>{if(!en.dead&&dist(v,en)<40&&Math.abs(v.speed)>130){damageEnemy(en,Math.abs(v.speed)*.17);v.speed*=.6;camera.shake=7;}});
+  }
+  function updateTravelHud() {
+    const v = player.inVehicle;
+    const hud = $('vehicle-status');
+    hud.hidden = !v;
+    $('game-shell').classList.toggle('flying-controls', !!v?.kind);
+    if (v) {
+      const label = v.kind
+        ? `${v.type} · ${ne(Math.abs(v.speed) / v.max * (v.kind === 'plane' ? 270 : 190))} किमि/घ · ${ne(v.altitude * .33)} मि.`
+        : `${v.type} · ${ne(Math.abs(v.speed) / v.max * 108)} किमि/घ`;
+      $('vehicle-readout').textContent = label;
+      $('vehicle-tip').textContent = v.kind ? (v.kind === 'plane' && v.altitude < 2
+        ? 'पहिले W ले गति बढाउनुहोस्, त्यसपछि Space ले उडाउनुहोस्।'
+        : 'Space ले माथि · C ले तल · A / D ले मोड्नुहोस्') : 'W / S गति · A / D मोड्ने · F झर्ने';
+    }
+    const navigation = $('travel-direction');
+    navigation.hidden = !waypoint;
+    if (!waypoint) return;
+    const angle = wrapAngle(angleTo(player, waypoint) - camera.yaw);
+    const side = Math.abs(angle) > 2.2 ? 'पछाडि' : angle < -.28 ? 'बायाँ' : angle > .28 ? 'दायाँ' : 'अगाडि';
+    navigation.textContent = dist(player, waypoint) < 32 ? `${waypoint.label} पुग्नुभयो।` : `${waypoint.label} · ${side} · ${ne(dist(player, waypoint) * .33)} मि.`;
   }
   function updateBullets(dt){
     for(let i=bullets.length-1;i>=0;i--){const b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;let hit=false;for(const en of enemies){if(!en.dead&&Math.hypot(b.x-en.x,b.y-en.y)<en.r+5){damageEnemy(en,b.damage);hit=true;break;}}if(hit||b.life<=0||b.x<0||b.y<0||b.x>WORLD.w||b.y>WORLD.h)bullets.splice(i,1);}
@@ -476,7 +616,7 @@
   }
 
   function hurtPlayer(damage, attacker) {
-    if (player.invincible > 0) return;
+    if (player.invincible > 0 || player.inVehicle?.altitude > 10) return;
     player.invincible = .22;
     player.hit = .22;
     player.hitAngle = angleTo(attacker, player);
@@ -497,14 +637,19 @@
     if(['fight','boss'].includes(m.type)&&d<m.radius+180)spawnMissionEnemies();
     if(m.type==='fight'&&missionSpawned&&missionKills>=m.total)completeMission();
     if(m.type==='boss'&&missionSpawned&&missionKills>=1)completeMission();
-    if(m.type==='drive'&&d<m.radius&&player.inVehicle)completeMission();
+    if(m.type==='drive'&&d<m.radius&&player.inVehicle&&!player.inVehicle.kind)completeMission();
     if(m.total)ui.missionProgress.style.width=clamp(missionKills/m.total*100,0,100)+'%';
   }
   function updatePrompt(){
     let text='';const m=missions[missionIndex];if(m&&m.type==='talk'&&Math.hypot(player.x-m.target.x,player.y-m.target.y)<95)text='E — दुर्गा दाइसँग कुरा गर्नुहोस्';
     if(!text){const n=npcs.find(n=>dist(player,n)<70);if(n)text=`E — ${n.name}सँग कुरा गर्नुहोस्`;}
-    if(!text){const v=vehicles.find(v=>dist(player,v)<80);if(v&&!player.inVehicle)text=`F — ${v.type} चढ्नुहोस्`;}
-    if(player.inVehicle)text='F — गाडीबाट झर्नुहोस्';ui.prompt.textContent=text;ui.prompt.classList.toggle('show',!!text);
+    if(!text){const v=nearbyVehicle();if(v&&!player.inVehicle)text=`F — ${v.type} चढ्नुहोस्`;}
+    if (player.inVehicle) {
+      const v = player.inVehicle;
+      text = v.altitude > 2 ? '' : v.kind && Math.abs(v.speed) > 72
+        ? 'S — झर्नुअघि गति घटाउनुहोस्' : `F — ${v.type}बाट झर्नुहोस्`;
+    }
+    ui.prompt.textContent=text;ui.prompt.classList.toggle('show',!!text);
   }
   function spawnParticles(x,y,color,n){for(let i=0;i<n;i++)particles.push({x,y,vx:rand(-110,110),vy:rand(-110,110),life:rand(.25,.65),color,size:rand(2,6)});}
 
@@ -512,7 +657,7 @@
     const target = missions[missionIndex]?.target;
     scene.draw({
       player, yaw:camera.yaw, w:viewW, h:viewH, time:gameTime, shake:camera.shake,
-      target, walking, aiming:player.weapon === 2, vehicles, npcs, enemies, bullets, pickups, particles
+      target, waypoint, walking, aiming:player.weapon === 2 && !player.inVehicle, vehicles, npcs, enemies, bullets, pickups, particles
     });
     const distance = $('mission-distance');
     if (!target) {
@@ -527,9 +672,25 @@
 
   function drawMap(){
     const w=mapCanvas.width,h=mapCanvas.height,s=Math.min(w/WORLD.w,h/WORLD.h),ox=(w-WORLD.w*s)/2,oy=(h-WORLD.h*s)/2;mapCtx.fillStyle='#14241a';mapCtx.fillRect(0,0,w,h);mapCtx.save();mapCtx.translate(ox,oy);mapCtx.scale(s,s);
-    mapCtx.fillStyle='#496b45';mapCtx.fillRect(0,0,WORLD.w,WORLD.h);mapCtx.strokeStyle='#2f6786';mapCtx.lineWidth=80;mapCtx.beginPath();mapCtx.moveTo(1600,0);mapCtx.bezierCurveTo(1480,700,1780,1300,1740,2400);mapCtx.stroke();roads.forEach(path=>{mapCtx.strokeStyle='#b19b72';mapCtx.lineWidth=35;pathLineMap(path);mapCtx.stroke();});
+    mapCtx.fillStyle='#496b45';mapCtx.fillRect(0,0,WORLD.w,WORLD.h);mapCtx.strokeStyle='#2f6786';mapCtx.lineWidth=80;mapCtx.beginPath();mapCtx.moveTo(1600,0);mapCtx.bezierCurveTo(1480,700,1780,1300,1740,2400);mapCtx.stroke();
+    for (const road of roads) {
+      mapCtx.strokeStyle = road.surface === 'highway' ? '#e8d8a7' : road.surface === 'runway' ? '#bed9ea' : '#ad976d';
+      mapCtx.lineWidth = road.surface === 'highway' ? 31 : 22;
+      pathLineMap(road.points); mapCtx.stroke();
+    }
+    for (const air of travel.destinations.filter(d => d.type === 'plane' || d.type === 'heli')) {
+      mapCtx.fillStyle = '#b8e1f2';
+      mapCtx.fillRect(air.x - 27, air.y - 27, 54, 54);
+      mapCtx.fillStyle = '#1b3e54';
+      mapCtx.font = 'bold 39px system-ui';
+      mapCtx.fillText(air.type === 'plane' ? '✈' : 'H', air.x - 18, air.y + 13);
+    }
     places.forEach(p=>{mapCtx.fillStyle='#f1d17b';mapCtx.beginPath();mapCtx.arc(p.x,p.y,23,0,Math.PI*2);mapCtx.fill();mapCtx.fillStyle='#fff';mapCtx.font='700 54px sans-serif';mapCtx.fillText(p.name,p.x+35,p.y+17);});
     const m=missions[missionIndex];if(m){mapCtx.fillStyle='#ffd23f';mapCtx.beginPath();mapCtx.arc(m.target.x,m.target.y,44,0,Math.PI*2);mapCtx.fill();mapCtx.strokeStyle='#7d3a15';mapCtx.lineWidth=10;mapCtx.stroke();}
+    if (waypoint) {
+      mapCtx.strokeStyle = '#8fecf6'; mapCtx.lineWidth = 14;
+      mapCtx.beginPath(); mapCtx.arc(waypoint.x, waypoint.y, 51, 0, Math.PI * 2); mapCtx.stroke();
+    }
     mapCtx.fillStyle='#d51f37';mapCtx.beginPath();mapCtx.arc(player.x,player.y,38,0,Math.PI*2);mapCtx.fill();mapCtx.strokeStyle='white';mapCtx.lineWidth=9;mapCtx.stroke();mapCtx.restore();
   }
   function pathLineMap(path){mapCtx.beginPath();path.forEach((p,i)=>i?mapCtx.lineTo(p[0],p[1]):mapCtx.moveTo(p[0],p[1]));}
@@ -555,6 +716,16 @@
       if (action === 'pause') togglePause();
     });
   });
+  for (const button of document.querySelectorAll('[data-lift]')) {
+    const direction = button.dataset.lift;
+    button.addEventListener('pointerdown', e => {
+      button.setPointerCapture(e.pointerId);
+      touchLift[direction] = true;
+    });
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      button.addEventListener(event, () => { touchLift[direction] = false; });
+    }
+  }
 
   resetGame();
 })();
