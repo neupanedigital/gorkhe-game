@@ -607,8 +607,8 @@
       const recoil = o.hit ? o.hit / .22 : 0;
       const sideward = Math.sin(direction - frame.yaw);
       const hitSide = Math.sin((o.hitAngle || 0) - frame.yaw);
-      const guard = enemy && o.target && Math.hypot(o.x - o.target.x, o.y - o.target.y) < 56;
-      const fightPose = !o.dead && (strike || (guard && !moving))
+      const guard = o.target && Math.hypot(o.x - o.target.x, o.y - o.target.y) < 56;
+      const fightPose = !o.dead && (row === 0 || enemy) && (strike || (guard && !moving))
         ? fightFrames?.[index === 2 ? 1 : 0]?.[Number(phase > .36 && phase < .77)] : null;
       const walkFrame = isPlayer && !strike && moving && index === 2 && walkFrames?.[0]?.[frameIndex];
       const crop = fightPose || walkFrame || personFrames?.[row]?.[index];
@@ -655,7 +655,13 @@
         ctx.ellipse(0, -ph*.89, pw*.28, ph*.11, 0, 0, TAU);
         ctx.fill();
       }
-      if (isPlayer && (strike || o.weapon === 2)) {
+      if (strike && !fightPose && !isPlayer) {
+        const side = sideward < 0 ? -1 : 1;
+        drawArm({ x: side * pw * .25, y: -ph * .66 }, { x: side * pw * .65, y: -ph * (.54 + .12 * extension) },
+          { x: side * (pw * .34 + ph * .22 * extension), y: -ph * (.60 + .09 * extension) },
+          ph * .064, sleeveColors[row], '#b78460');
+      }
+      if (isPlayer && !o.gesturing && strike?.kind !== 'fist' && (strike || o.weapon === 2)) {
         const weapon = strike?.weapon ?? o.weapon;
         const side = index === 3 ? -1 : 1;
         const swing = weapon === 2 ? -.2 : -.9 + phase * 2.1;
@@ -674,13 +680,97 @@
         }
       }
       ctx.restore();
-      if (enemy && !o.dead) {
+      if ((enemy || o.provokedUntil > time) && !o.dead && !o.gesturing) {
         const bw = clamp(ph * .44, 18, 55);
         ctx.fillStyle = '#251b18';
         ctx.fillRect(p.x - bw/2, head.y - 10, bw, 4);
         ctx.fillStyle = o.side ? '#e1a56d' : '#87b1b4';
         ctx.fillRect(p.x - bw/2, head.y - 10, bw * o.health / o.maxHealth, 4);
       }
+    }
+
+    const sleeveColors = ['#42514e', '#713c41', '#776450'];
+    function drawArm(shoulder, elbow, hand, width, sleeve, skin) {
+      const wrist = { x: mix(elbow.x, hand.x, .78), y: mix(elbow.y, hand.y, .78) };
+      const arm = (end, color, size) => {
+        ctx.beginPath();
+        ctx.moveTo(shoulder.x, shoulder.y);
+        ctx.quadraticCurveTo(elbow.x, elbow.y, end.x, end.y);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = size;
+        ctx.stroke();
+      };
+      ctx.save();
+      ctx.lineCap = 'round';
+      arm(hand, '#221b16', width + 1.4);
+      arm(wrist, sleeve, width);
+      ctx.beginPath();
+      ctx.ellipse(hand.x, hand.y, width * .47, width * .57, -.4, 0, TAU);
+      ctx.fillStyle = skin;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawGesture(player, action, time) {
+      const partner = action.person;
+      const row = partner.model ?? (partner.boss ? 2 : 0);
+      const hugging = action.kind === 'hug';
+      const gap = Math.hypot(partner.x - player.x, partner.y - player.y);
+      const step = (gap - (hugging ? 20 : 38)) * .5 * action.amount;
+      const dx = Math.cos(action.direction) * step, dy = Math.sin(action.direction) * step;
+      const figures = [
+        { ...player, x: player.x + dx, y: player.y + dy, gesturing: true, row: 0, partner: false },
+        { ...partner, x: partner.x - dx, y: partner.y - dy, gesturing: true, row, partner: true }
+      ];
+      const depth = o => cameraPoint([o.x, o.y, height(o.x, o.y)])[2];
+      for (const figure of [...figures].sort((a, b) => depth(b) - depth(a))) {
+        person(figure, figure.row, figure.angle, false, time, figure.partner && !partner.civilian);
+      }
+      if (action.amount < .14) return;
+      const anchors = figures.map(figure => {
+        const z = height(figure.x, figure.y);
+        const size = figure.boss ? 81 : 65;
+        const shoulder = project(figure.x, figure.y, z + size * .72);
+        const head = project(figure.x, figure.y, z + size);
+        const foot = project(figure.x, figure.y, z);
+        return shoulder && head && foot ? { ...shoulder, body: foot.y - head.y } : null;
+      });
+      if (anchors.some(anchor => !anchor)) return;
+      const [a, b] = anchors;
+      const toward = b.x >= a.x ? 1 : -1;
+      const grip = {
+        x: (a.x + b.x) * .5,
+        y: (a.y + b.y) * .5 + Math.min(a.body, b.body) * (hugging ? .03 : .22)
+      };
+      if (!hugging && action.elapsed > .3 && action.elapsed < .85) {
+        grip.y += Math.sin(action.elapsed * 25) * Math.min(a.body, b.body) * .019;
+      }
+      ctx.save();
+      ctx.globalAlpha *= clamp(action.amount * 1.3, 0, 1);
+      for (const [i, origin] of anchors.entries()) {
+        const other = anchors[1 - i];
+        const side = i === 0 ? toward : -toward;
+        const shoulder = { x: origin.x + side * origin.body * .092, y: origin.y };
+        const end = hugging ? {
+          x: other.x + side * other.body * .095, y: other.y + other.body * (i === 0 ? .12 : .085)
+        } : grip;
+        const elbow = { x: mix(shoulder.x, end.x, .45), y: mix(shoulder.y, end.y, .50) + origin.body * .08 };
+        drawArm(shoulder, elbow, end, clamp(origin.body * .058, 2, 11), sleeveColors[figures[i].row], '#b78460');
+      }
+      ctx.restore();
+    }
+
+    function markPerson(person) {
+      if (!person) return;
+      const p = project(person.x, person.y, height(person.x, person.y) + (person.boss ? 91 : 77));
+      if (!p || p.x < 0 || p.x > frame.w || p.y < 8 || p.y > frame.h) return;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 5, p.y);
+      ctx.lineTo(p.x, p.y + 4);
+      ctx.lineTo(p.x + 5, p.y);
+      ctx.strokeStyle = '#e5f0d1';
+      ctx.lineWidth = 2;
+      ctx.stroke();
     }
 
     function missionMark(target, time, tint = '#f5bd51') {
@@ -763,8 +853,12 @@
       });
       for (const sign of signs) add(sign, 25, () => paintSign(sign));
       for (const v of state.vehicles) add(v, 75, () => paintVehicle(v));
-      for (const [i, n] of state.npcs.entries()) add(n, 24, () => person(n, n.model ?? (i % 3), n.walk || 0, !n.stationary, time, false));
+      for (const n of state.npcs) {
+        if (n === state.gesture?.person) continue;
+        add(n, 28, () => person(n, n.model, n.angle, n.moving, time, false));
+      }
       for (const e of state.enemies) if (!e.dead || e.knockout < 3.8) {
+        if (e === state.gesture?.person) continue;
         add(e, 32, () => {
           if (e.dead) ctx.globalAlpha *= clamp((3.8 - e.knockout) * 2.5, 0, 1);
           person(e, e.boss ? 2 : 0, e.angle, e.moving, time, true);
@@ -791,7 +885,11 @@
         const r = clamp(p.scale * 3, 2, 10);
         ctx.fillRect(p.x-r, p.y-r, r*2, r*2);
       });
-      if (!player.inVehicle) add(player, 15, () => person(player, 0, player.angle, state.walking, time, false, true));
+      if (state.gesture) {
+        add(player, 32, () => drawGesture(player, state.gesture, time));
+      } else if (!player.inVehicle) {
+        add(player, 15, () => person(player, 0, player.angle, state.walking, time, false, true));
+      }
       objects.sort((a, b) => b.depth - a.depth);
       for (const o of objects) {
         ctx.globalAlpha = clamp((far - o.depth) / 470, 0, 1);
@@ -800,6 +898,7 @@
       ctx.globalAlpha = 1;
       missionMark(state.target, time);
       missionMark(state.waypoint, time, '#8dd8f6');
+      markPerson(state.socialTarget);
     }
 
     return { draw };

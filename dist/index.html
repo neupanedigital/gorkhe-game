@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101913" />
   <meta name="description" content="गोर्खे — गोरखा र नुवाकोटको परिवेशमा आधारित नेपाली खुला संसारको एक्सन खेल।" />
   <title>गोर्खे — नेपाली एक्सन खेल</title>
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <main id="game-shell" aria-label="गोर्खे खेल">
@@ -36,6 +36,8 @@
           <div><kbd>SPACE</kbd><span>पैदल हुँदा आक्रमण, उडानमा माथि जाने</span></div>
           <div><kbd>C</kbd><span>प्लेन वा हेलिकप्टर तल लैजाने</span></div>
           <div><kbd>E</kbd><span>कुरा गर्ने / उठाउने</span></div>
+          <div><kbd>H / G</kbd><span>नजिकको पात्रसँग हात मिलाउने / अँगालो हाल्ने</span></div>
+          <div><kbd>X</kbd><span>मुक्का हान्ने र भिडन्त सुरु गर्ने</span></div>
           <div><kbd>F</kbd><span>गाडी, प्लेन वा हेलिकप्टर चढ्ने र झर्ने</span></div>
           <div><kbd>1 2 3</kbd><span>खुकुरी, तरबार, बन्दुक</span></div>
           <div><kbd>M</kbd><span>नक्सा खोल्ने</span></div>
@@ -101,6 +103,15 @@
     <audio id="dialogue-audio" preload="auto" src="assets/voice/intro.wav"></audio>
     <div id="subtitle" class="subtitle" role="status"></div>
     <div id="prompt" class="prompt"></div>
+    <section id="people-actions" class="people-actions" aria-label="नजिकको पात्रसँग के गर्ने" hidden>
+      <strong id="people-name"></strong>
+      <div class="people-buttons">
+        <button data-social="handshake" type="button">हात मिलाउने <kbd>H</kbd></button>
+        <button data-social="hug" type="button">अँगालो <kbd>G</kbd></button>
+        <button data-social="punch" type="button">मुक्का <kbd>X</kbd></button>
+      </div>
+    </section>
+    <div id="people-status" class="sr-only" role="status"></div>
     <div id="toast" class="toast"></div>
     <div id="crosshair" aria-hidden="true"></div>
 
@@ -131,7 +142,7 @@
   </main>
   <script src="travel.js?v=4"></script>
   <script src="dialogue.js?v=4"></script>
-  <script src="scene.js?v=4"></script>
-  <script src="game.js?v=4"></script>
+  <script src="scene.js?v=5"></script>
+  <script src="game.js?v=5"></script>
 </body>
 </html>

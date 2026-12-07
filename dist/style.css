@@ -147,6 +147,48 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 [data-lift] { display: none; }
 .flying-controls [data-lift] { display: block; background: #254b65; touch-action: none; }
 .flying-controls [data-action="attack"], .flying-controls [data-action="weapon"] { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.people-actions[hidden] { display: none; }
+.people-actions {
+  position: absolute;
+  left: 50%;
+  bottom: 5%;
+  transform: translateX(-50%);
+  z-index: 15;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px 10px;
+  color: #f5ebd1;
+  background: #101c17f2;
+  border: 1px solid #a5976b;
+  border-radius: 5px;
+  text-align: center;
+}
+.people-actions strong { display: block; margin-bottom: 6px; color: #f2d795; font-size: .87rem; }
+.people-buttons { display: flex; gap: 5px; justify-content: center; }
+.people-buttons button {
+  padding: 5px 9px;
+  min-height: 38px;
+  background: #263c31;
+  border: 1px solid #687c66;
+  border-radius: 4px;
+  color: #fff5e2;
+  font: inherit;
+  font-size: .85rem;
+  white-space: nowrap;
+}
+.people-buttons button:hover, .people-buttons button:focus-visible { background: #3c5947; }
+.people-buttons button[data-social="punch"] { background: #402822; border-color: #976458; }
+.people-buttons button[data-social="punch"]:hover { background: #603f34; }
+.people-buttons kbd { min-width: 1.25rem; padding: 1px 4px; margin-left: .22rem; color: #f6dfab; background: #101813; font-size: .67rem; }
+.near-person .subtitle { bottom: 19%; }
+.near-person .prompt { bottom: 28%; }
+@media (max-width: 700px) {
+  .people-actions { bottom: 132px; padding: 6px 7px 7px; }
+  .people-buttons button { min-height: 38px; }
+  .near-person .subtitle { bottom: 215px; font-size: .95rem; }
+  .near-person .prompt { display: none; }
+}
 @media (max-width: 700px) {
   #start-screen {
     align-items: end;

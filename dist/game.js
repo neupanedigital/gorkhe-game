@@ -31,6 +31,12 @@
   let subtitleTimer = 0, toastTimer = 0, audioCtx = null;
   const keys = Object.create(null);
   const bullets = [], particles = [], npcs = [], enemies = [], vehicles = [], pickups = [];
+  const socialPanel = $('people-actions');
+  const socialName = $('people-name');
+  const socialStatus = $('people-status');
+  let gesture = null, socialTarget = null;
+  const SOCIAL_RANGE = 88;
+  const FIST_RANGE = 63;
 
   const nepaliDigits = ['०','१','२','३','४','५','६','७','८','९'];
   const ne = n => String(Math.max(0, Math.round(n))).replace(/\d/g, d => nepaliDigits[d]);
@@ -117,11 +123,15 @@
     }
     npcs.push(
       { x: 580, y: 1415, r: 14, name: 'माया आमा', line: npcLines[0][1], model: 1, walk: Math.PI * .66, stationary: true },
-      { x: 474, y: 1432, r: 14, name: 'चिया साहु', line: npcLines[1][1], model: 2, walk: .9, stationary: true },
+      { x: 484, y: 1449, r: 14, name: 'चिया साहु', line: npcLines[1][1], model: 2, walk: .9, stationary: true },
       { x: 650, y: 459, r: 14, name: 'दुर्गा दाइ', line: dialogue.durga.text, model: 2, walk: Math.PI / 2, stationary: true },
       { x: 729, y: 1575, r: 14, name: 'विमान चालक', line: dialogue.pilot.text, model: 2, walk: 2.4, stationary: true },
       { x: 2088, y: 1488, r: 14, name: 'स्थानीय बासिन्दा', line: dialogue.city.text, model: 1, walk: 1.6, stationary: true }
     );
+    for (const [index, npc] of npcs.entries()) {
+      const state = makeFighter({ ...npc, side: index % 2, civilian: true });
+      Object.assign(npc, state, { angle: npc.walk, model: npc.model ?? index % 3 });
+    }
     vehicles.push(
       {x:610,y:1534,a:-.34,color:'#a22931',type:'जीप',speed:0,max:480,w:58,h:32},
       {x:990,y:910,a:-.5,color:'#315b76',type:'मोटरसाइकल',speed:0,max:520,w:45,h:20},
@@ -139,6 +149,9 @@
     Object.assign(player,{x:520,y:1510,angle:-Math.PI/2,health:100,armor:50,cash:1500,weapon:0,ammo:45,attackCd:0,inVehicle:null,wanted:0,wantedTimer:0,honor:0,invincible:0});
     missionIndex=0; missionKills=0; missionSpawned=false; finished=false; gameTime=0;
     marketRestart = 0;
+    gesture = socialTarget = null;
+    socialPanel.hidden = true;
+    socialStatus.textContent = '';
     dialogueAudio.pause();
     lastSpoken = null;
     waypoint = null;
@@ -281,6 +294,9 @@
     if (e.repeat) return;
     if(e.code==='Digit1') setWeapon(0); if(e.code==='Digit2') setWeapon(1); if(e.code==='Digit3') setWeapon(2);
     if(e.code==='KeyE') interact(); if(e.code==='KeyF') toggleVehicle(); if(e.code==='KeyM') toggleMap(); if(e.code==='KeyP'||e.code==='Escape') togglePause();
+    if (e.code === 'KeyH') startGesture('handshake');
+    if (e.code === 'KeyG') startGesture('hug');
+    if (e.code === 'KeyX') punch();
   });
   addEventListener('keyup',e=>keys[e.code]=false);
   addEventListener('blur', () => {
@@ -329,7 +345,7 @@
   }
 
   function toggleVehicle() {
-    if (!running || paused || mapOpen) return;
+    if (!running || paused || mapOpen || gesture) return;
     const current = player.inVehicle;
     if (current) {
       if (current.kind && (current.altitude > 1 || Math.abs(current.speed) > 72)) {
@@ -354,7 +370,7 @@
   }
 
   function attack() {
-    if(!running||paused||mapOpen||player.attackCd>0||player.inVehicle?.kind) return;
+    if(!running||paused||mapOpen||gesture||player.attackCd>0||player.inVehicle?.kind) return;
     const w=weapons[player.weapon]; player.attackCd=w.cooldown;
     player.angle = aimAngle();
     if(player.weapon===2){
@@ -367,6 +383,81 @@
     }
     updateHud();
   }
+  function canInteractOnFoot() {
+    return running && !paused && !mapOpen && !player.inVehicle;
+  }
+
+  function nearbyPerson(maxDistance, people = [...npcs, ...enemies]) {
+    let target = null, score = Infinity;
+    for (const person of people) {
+      if (person.dead) continue;
+      const distance = dist(player, person);
+      if (distance > maxDistance) continue;
+      const facing = Math.abs(wrapAngle(angleTo(player, person) - camera.yaw));
+      const candidate = distance + (facing > Math.PI / 2 ? 22 : 0);
+      if (candidate < score) { target = person; score = candidate; }
+    }
+    return target;
+  }
+
+  function reportSocial(message) {
+    socialStatus.textContent = message;
+  }
+
+  function startGesture(kind) {
+    if (!canInteractOnFoot() || gesture || player.strike) return;
+    const person = nearbyPerson(SOCIAL_RANGE);
+    if (!person) return;
+    const direction = angleTo(player, person);
+    const duration = kind === 'hug' ? 1.45 : 1.18;
+    person.strike = null;
+    person.target = null;
+    person.provokedUntil = 0;
+    person.calmUntil = gameTime + duration + (person.civilian ? 0 : 3.3);
+    person.moving = false;
+    person.hit = 0;
+    player.hit = 0;
+    player.angle = direction;
+    person.angle = wrapAngle(direction + Math.PI);
+    const side = wrapAngle(camera.yaw - direction) < 0 ? -1 : 1;
+    gesture = { kind, person, duration, elapsed: 0, direction, side, amount: 0 };
+    reportSocial(kind === 'hug' ? `${person.name} र अर्जुनले अँगालो हाले।` : `${person.name} र अर्जुनले हात मिलाए।`);
+    tone(kind === 'hug' ? 304 : 380, .2, 'sine', .035);
+  }
+
+  function updateGesture(dt) {
+    const action = gesture;
+    if (!action) return;
+    action.elapsed += dt;
+    if (action.elapsed >= action.duration || action.person.dead) {
+      gesture = null;
+      return;
+    }
+    const phase = action.elapsed / action.duration;
+    action.amount = clamp(Math.min(phase / .24, (1 - phase) / .25), 0, 1);
+    const nextAngle = action.direction + action.side * .95;
+    camera.yaw = wrapAngle(camera.yaw + wrapAngle(nextAngle - camera.yaw) * Math.min(1, dt * 5.5));
+  }
+
+  function punch() {
+    if (!canInteractOnFoot() || gesture || player.attackCd > 0) return;
+    const person = nearbyPerson(SOCIAL_RANGE);
+    player.angle = person ? angleTo(player, person) : camera.yaw;
+    player.attackCd = .48;
+    player.strike = {
+      kind: 'fist', target: person, duration: .37, left: .37, impact: .20, landed: false,
+      damage: 23, approach: person ? clamp(dist(player, person) - 46, 0, 43) : 0
+    };
+    tone(139, .08, 'triangle', .025);
+  }
+
+  function updateSocialPanel() {
+    socialTarget = !player.inVehicle && !gesture ? nearbyPerson(SOCIAL_RANGE) : null;
+    socialPanel.hidden = !socialTarget;
+    $('game-shell').classList.toggle('near-person', !!socialTarget);
+    if (!socialTarget) return;
+    if (socialName.textContent !== socialTarget.name) socialName.textContent = socialTarget.name;
+  }
   function aimAngle() {
     const focal = Math.max(viewH * .89, viewW * .47);
     const offset = player.weapon === 2 ? 42 : 16;
@@ -376,18 +467,30 @@
   function wrapAngle(a){while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a;}
   function damageEnemy(enemy, amount, attacker = player) {
     if (enemy.dead) return false;
-    const floor = !enemy.market && attacker !== player ? Math.ceil(enemy.maxHealth * .35) : 0;
+    const floor = !enemy.civilian && !enemy.market && attacker !== player ? Math.ceil(enemy.maxHealth * .35) : 0;
     const damage = Math.max(0, Math.min(amount, enemy.health - floor));
     if (damage > 0) enemy.health -= damage;
     enemy.hit = .22;
     enemy.hitAngle = angleTo(attacker, enemy);
     spawnParticles(enemy.x, enemy.y, damage ? '#f4ca88' : '#d9d3b3', damage ? 8 : 4);
-    if (attacker === player) enemy.provokedUntil = gameTime + 3;
+    if (attacker === player) {
+      const wasCalm = enemy.provokedUntil <= gameTime;
+      enemy.calmUntil = 0;
+      enemy.provokedUntil = gameTime + (enemy.civilian ? 9 : 3);
+      if (enemy.civilian && wasCalm) {
+        enemy.attackCd = .28;
+        reportSocial(`${enemy.name} प्रतिकार गर्न अघि सर्नुभयो।`);
+      }
+    }
     if (enemy.health > 0) return damage > 0;
     enemy.dead = true;
     enemy.knockout = 0;
     enemy.strike = null;
-    if (enemy.market) {
+    if (enemy.civilian) {
+      enemy.recoverAt = gameTime + 5;
+      enemy.target = null;
+      reportSocial(`${enemy.name} ढल्नुभयो।`);
+    } else if (enemy.market) {
       marketRestart = gameTime + 4;
     } else {
       missionKills++;
@@ -400,25 +503,26 @@
   }
 
   function interact() {
-    if(!running||paused||mapOpen) return;
+    if(!running||paused||mapOpen||gesture) return;
     const mission=missions[missionIndex];
     if(mission&&mission.type==='talk'&&Math.hypot(player.x-mission.target.x,player.y-mission.target.y)<95){
-      speak('दुर्गा दाइ', dialogue.mission.text); completeMission(); return;
+      const guide = npcs.find(n => n.line === dialogue.durga.text);
+      if (guide && !guide.dead) { speak('दुर्गा दाइ', dialogue.mission.text); completeMission(); return; }
     }
-    const n=npcs.reduce((best,n)=>dist(player,n)<dist(player,best)?n:best,{x:1e9,y:1e9});
-    if(dist(player,n)<75){speak(n.name,n.line);return;}
+    const n=nearbyPerson(75, npcs);
+    if(n){speak(n.name,n.line);return;}
     const p=pickups.find(p=>p.active&&dist(player,p)<55);
     if(p){collectPickup(p);return;}
   }
   function collectPickup(p){p.active=false;if(p.type==='ammo'){player.ammo+=18;toast('+१८ गोली');}else{player.cash+=350;toast('+ रु. ३५०');}tone(540,.12);updateHud();}
 
-  function makeFighter({ x, y, side, name, market = false, boss = false, mission = -1 }) {
-    const maxHealth = boss ? 320 : market ? 72 : 75;
+  function makeFighter({ x, y, side, name, market = false, boss = false, mission = -1, civilian = false, r = boss ? 26 : 17 }) {
+    const maxHealth = boss ? 320 : civilian ? 86 : market ? 72 : 75;
     return {
-      x, y, side, name, market, boss, mission, r: boss ? 26 : 17, health: maxHealth, maxHealth,
-      speed: boss ? 125 : market ? 72 : 105, attackCd: side ? .82 : .32,
+      x, y, side, name, market, boss, mission, civilian, r, health: maxHealth, maxHealth,
+      speed: boss ? 125 : civilian ? 79 : market ? 72 : 105, attackCd: side ? .82 : .32,
       angle: side ? Math.PI : 0, moving: false, dead: false, knockout: 0,
-      hit: 0, provokedUntil: 0, strike: null, target: null
+      hit: 0, provokedUntil: 0, calmUntil: 0, recoverAt: 0, strike: null, target: null
     };
   }
 
@@ -466,8 +570,10 @@
     if(player.inVehicle) updateVehicle(player.inVehicle,dt); else updatePlayer(dt);
     if((keys.Space||mouse.down)&&player.attackCd<=0) attack();
     player.hit = Math.max(0, player.hit - dt);
+    updateGesture(dt);
     if (player.strike && tickStrike(player, dt)) resolvePlayerStrike();
     updateBullets(dt);updateEnemies(dt);updateNPCs(dt);updateParticles(dt);updatePickups();updateMission();updatePrompt();
+    updateSocialPanel();
     camera.shake=Math.max(0,camera.shake-dt*22);
     ui.crosshair.style.left=mouse.x+'px';
     ui.crosshair.style.top=viewH*.52+'px';
@@ -477,6 +583,19 @@
     updateMotor();
   }
   function updatePlayer(dt){
+    if (gesture) {
+      walking = false;
+      return;
+    }
+    const strike = player.strike;
+    if (strike?.kind === 'fist' && !strike.landed) {
+      const stride = Math.min(strike.approach, dt * 258);
+      strike.approach -= stride;
+      player.x = clamp(player.x + Math.cos(player.angle) * stride, 22, WORLD.w - 22);
+      player.y = clamp(player.y + Math.sin(player.angle) * stride, 22, WORLD.h - 22);
+      walking = false;
+      return;
+    }
     const turn = Number(!!(keys.KeyR || keys.ArrowRight)) - Number(!!(keys.KeyQ || keys.ArrowLeft));
     camera.yaw = wrapAngle(camera.yaw + turn * dt * 1.76);
     const right = Number(!!keys.KeyD) - Number(!!keys.KeyA) + mobileMove.x;
@@ -541,12 +660,16 @@
   }
 
   function resolvePlayerStrike() {
-    const { damage, range } = player.strike;
+    const { damage, range, kind, target } = player.strike;
     let landed = false;
-    for (const enemy of enemies) {
-      if (enemy.dead || dist(player, enemy) >= range + enemy.r) continue;
-      const bearing = Math.abs(wrapAngle(angleTo(player, enemy) - player.angle));
-      if (bearing < 1) landed = damageEnemy(enemy, damage) || landed;
+    if (kind === 'fist') {
+      if (target && dist(player, target) <= FIST_RANGE) landed = damageEnemy(target, damage);
+    } else {
+      for (const enemy of enemies) {
+        if (enemy.dead || dist(player, enemy) >= range + enemy.r) continue;
+        const bearing = Math.abs(wrapAngle(angleTo(player, enemy) - player.angle));
+        if (bearing < 1) landed = damageEnemy(enemy, damage) || landed;
+      }
     }
     if (landed) {
       camera.shake = 5;
@@ -556,11 +679,13 @@
 
   function chooseOpponent(fighter) {
     const distance = dist(fighter, player);
+    if (fighter.civilian) return !player.inVehicle && fighter.provokedUntil > gameTime && distance < 245 ? player : null;
     if ((!fighter.market && distance < 92) || (distance < 240 && fighter.provokedUntil > gameTime)) return player;
     let opponent = null;
     let closest = 235;
     for (const candidate of enemies) {
-      if (candidate.dead || candidate.side === fighter.side || candidate.market !== fighter.market || candidate.mission !== fighter.mission) continue;
+      if (candidate.dead || candidate.calmUntil > gameTime || candidate.side === fighter.side ||
+        candidate.market !== fighter.market || candidate.mission !== fighter.mission) continue;
       const gap = dist(fighter, candidate);
       if (gap < closest) {
         opponent = candidate;
@@ -578,45 +703,55 @@
       }
       marketRestart = 0;
     }
-    for (const fighter of enemies) {
-      if (fighter.dead) {
-        fighter.knockout += dt;
-        continue;
-      }
-      fighter.moving = false;
-      fighter.hit = Math.max(0, fighter.hit - dt);
-      fighter.attackCd = Math.max(0, fighter.attackCd - dt);
-      if (fighter.strike) {
-        if (tickStrike(fighter, dt)) {
-          const { target, damage, range } = fighter.strike;
-          if (!target.dead && dist(fighter, target) <= range + 9) {
-            if (target === player) hurtPlayer(damage, fighter);
-            else damageEnemy(target, damage, fighter);
-          }
-        }
-        continue;
-      }
-      if (dist(fighter, player) > (fighter.market ? 420 : 680) || fighter.hit > .14) continue;
-      const target = chooseOpponent(fighter);
-      fighter.target = target;
-      if (!target) continue;
-      const gap = dist(fighter, target);
-      const range = fighter.r + target.r + 10;
-      fighter.angle = angleTo(fighter, target);
-      if (gap > range) {
-        const step = Math.min(gap - range, fighter.speed * dt);
-        fighter.x += Math.cos(fighter.angle) * step;
-        fighter.y += Math.sin(fighter.angle) * step;
-        fighter.moving = true;
-      } else if (fighter.attackCd === 0) {
-        fighter.attackCd = (fighter.boss ? .72 : .97) + fighter.side * .16;
-        fighter.strike = { target, damage: fighter.boss ? 18 : fighter.market ? 14 : 11, range, duration: .48, left: .48, impact: .26, landed: false };
-      }
+    for (const fighter of enemies) updateFighter(fighter, dt);
+  }
+
+  function updateFighter(fighter, dt) {
+    fighter.moving = false;
+    if (fighter.dead) {
+      fighter.knockout += dt;
+      if (!fighter.civilian || gameTime < fighter.recoverAt) return true;
+      fighter.dead = false;
+      fighter.health = fighter.maxHealth;
+      fighter.hit = 0;
+      fighter.calmUntil = gameTime + 1.5;
+      fighter.provokedUntil = 0;
     }
+    fighter.hit = Math.max(0, fighter.hit - dt);
+    fighter.attackCd = Math.max(0, fighter.attackCd - dt);
+    if (fighter.calmUntil > gameTime || fighter === gesture?.person) return true;
+    if (fighter.strike) {
+      if (tickStrike(fighter, dt)) {
+        const { target, damage, range } = fighter.strike;
+        if (!target.dead && dist(fighter, target) <= range + 9) {
+          if (target === player) hurtPlayer(damage, fighter);
+          else damageEnemy(target, damage, fighter);
+        }
+      }
+      return true;
+    }
+    if (dist(fighter, player) > (fighter.market ? 420 : 680) || fighter.hit > .14) return true;
+    const target = chooseOpponent(fighter);
+    fighter.target = target;
+    if (!target) return false;
+    const gap = dist(fighter, target);
+    const range = fighter.r + target.r + 10;
+    fighter.angle = angleTo(fighter, target);
+    if (gap > range + .25) {
+      const step = Math.min(gap - range, fighter.speed * dt);
+      fighter.x += Math.cos(fighter.angle) * step;
+      fighter.y += Math.sin(fighter.angle) * step;
+      fighter.moving = true;
+    } else if (fighter.attackCd === 0) {
+      fighter.attackCd = (fighter.boss ? .72 : .97) + fighter.side * .16;
+      fighter.strike = { target, damage: fighter.boss ? 18 : fighter.market ? 14 : 11, range, duration: .48, left: .48, impact: .26, landed: false };
+    }
+    return true;
   }
 
   function hurtPlayer(damage, attacker) {
     if (player.invincible > 0 || player.inVehicle?.altitude > 10) return;
+    gesture = null;
     player.invincible = .22;
     player.hit = .22;
     player.hitAngle = angleTo(attacker, player);
@@ -629,7 +764,20 @@
     if (player.health <= 0) respawnPlayer();
   }
   function respawnPlayer(){player.health=100;player.armor=25;player.hit=0;player.strike=null;player.cash=Math.max(0,player.cash-500);player.x=520;player.y=1510;if(player.inVehicle)player.inVehicle=null;toast('तपाईंलाई गोरखा अस्पताल ल्याइयो (-रु. ५००)');}
-  function updateNPCs(dt){npcs.forEach(n=>{if(n.stationary)return;n.step-=dt;if(n.step<=0){n.step=rand(1.8,4.2);n.walk+=rand(-1.6,1.6);}n.x=clamp(n.x+Math.cos(n.walk)*9*dt,30,WORLD.w-30);n.y=clamp(n.y+Math.sin(n.walk)*9*dt,30,WORLD.h-30);});}
+  function updateNPCs(dt) {
+    for (const npc of npcs) {
+      if (updateFighter(npc, dt) || npc.stationary) continue;
+      npc.step -= dt;
+      if (npc.step <= 0) {
+        npc.step = rand(1.8, 4.2);
+        npc.walk += rand(-1.6, 1.6);
+      }
+      npc.angle = npc.walk;
+      npc.x = clamp(npc.x + Math.cos(npc.walk) * 9 * dt, 30, WORLD.w - 30);
+      npc.y = clamp(npc.y + Math.sin(npc.walk) * 9 * dt, 30, WORLD.h - 30);
+      npc.moving = true;
+    }
+  }
   function updateParticles(dt){for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.94;p.vy*=.94;p.life-=dt;if(p.life<=0)particles.splice(i,1);}}
   function updatePickups(){pickups.forEach(p=>{if(p.active&&dist(player,p)<30)collectPickup(p);});}
   function updateMission(){
@@ -641,8 +789,13 @@
     if(m.total)ui.missionProgress.style.width=clamp(missionKills/m.total*100,0,100)+'%';
   }
   function updatePrompt(){
+    if (gesture) {
+      ui.prompt.textContent = gesture.kind === 'hug' ? 'अँगालो' : 'हात मिलाउँदै';
+      ui.prompt.classList.add('show');
+      return;
+    }
     let text='';const m=missions[missionIndex];if(m&&m.type==='talk'&&Math.hypot(player.x-m.target.x,player.y-m.target.y)<95)text='E — दुर्गा दाइसँग कुरा गर्नुहोस्';
-    if(!text){const n=npcs.find(n=>dist(player,n)<70);if(n)text=`E — ${n.name}सँग कुरा गर्नुहोस्`;}
+    if(!text){const n=nearbyPerson(75, npcs);if(n)text=`E — ${n.name}सँग कुरा गर्नुहोस्`;}
     if(!text){const v=nearbyVehicle();if(v&&!player.inVehicle)text=`F — ${v.type} चढ्नुहोस्`;}
     if (player.inVehicle) {
       const v = player.inVehicle;
@@ -657,7 +810,8 @@
     const target = missions[missionIndex]?.target;
     scene.draw({
       player, yaw:camera.yaw, w:viewW, h:viewH, time:gameTime, shake:camera.shake,
-      target, waypoint, walking, aiming:player.weapon === 2 && !player.inVehicle, vehicles, npcs, enemies, bullets, pickups, particles
+      target, waypoint, walking, gesture, socialTarget, aiming:player.weapon === 2 && !player.inVehicle && !gesture,
+      vehicles, npcs, enemies, bullets, pickups, particles
     });
     const distance = $('mission-distance');
     if (!target) {
@@ -716,6 +870,13 @@
       if (action === 'pause') togglePause();
     });
   });
+  for (const button of socialPanel.querySelectorAll('[data-social]')) {
+    button.addEventListener('click', () => {
+      const action = button.dataset.social;
+      if (action === 'punch') punch();
+      else startGesture(action);
+    });
+  }
   for (const button of document.querySelectorAll('[data-lift]')) {
     const direction = button.dataset.lift;
     button.addEventListener('pointerdown', e => {
