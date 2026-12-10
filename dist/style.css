@@ -183,6 +183,25 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .people-buttons kbd { min-width: 1.25rem; padding: 1px 4px; margin-left: .22rem; color: #f6dfab; background: #101813; font-size: .67rem; }
 .near-person .subtitle { bottom: 19%; }
 .near-person .prompt { bottom: 28%; }
+.conversation-overlay { align-items: flex-end; padding-bottom: clamp(20px, 8vh, 74px); background: #09150dad; }
+.conversation-panel { width: min(35rem, 100%); max-height: 88dvh; overflow: auto; padding: 1rem 1.15rem; color: #fff1d4; }
+.conversation-panel header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.conversation-panel h2 { margin: 0; font-size: clamp(1.15rem, 5vw, 1.55rem); }
+.conversation-panel button, #climb-control {
+  border: 1px solid #788b68; border-radius: 4px; padding: .5rem .7rem;
+  background: #263c31; color: #fff2d6; font: inherit; cursor: pointer;
+}
+.conversation-panel button:hover, #climb-control:hover { background: #3c5947; }
+.conversation-panel button:disabled { opacity: .55; cursor: default; }
+.conversation-options { display: grid; gap: .42rem; margin-top: .58rem; }
+.conversation-options button { text-align: left; min-height: 40px; }
+.conversation-transcript { line-height: 1.5; }
+.conversation-transcript p { margin: .6rem 0; }
+.conversation-transcript p:empty { display: none; }
+#reply-line { color: #d9ebbc; }
+#climb-control { pointer-events: auto; margin-top: 6px; font-size: .85rem; }
+.climbing-controls [data-lift] { display: block; background: #36533b; touch-action: none; }
+.climbing-controls [data-action="attack"], .climbing-controls [data-action="weapon"] { display: none; }
 @media (max-width: 700px) {
   .people-actions { bottom: 132px; padding: 6px 7px 7px; }
   .people-buttons button { min-height: 38px; }

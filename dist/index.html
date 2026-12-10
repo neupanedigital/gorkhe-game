@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101913" />
   <meta name="description" content="गोर्खे — गोरखा र नुवाकोटको परिवेशमा आधारित नेपाली खुला संसारको एक्सन खेल।" />
   <title>गोर्खे — नेपाली एक्सन खेल</title>
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <main id="game-shell" aria-label="गोर्खे खेल">
@@ -22,7 +22,7 @@
         <button id="start-btn" class="primary">खेल सुरु गर्नुहोस्</button>
         <button id="how-btn" class="secondary">कसरी खेल्ने?</button>
         <button id="dialogue-sample" class="secondary">अर्जुनको आवाज सुन्नुहोस्</button>
-        <audio id="voice-preview" preload="none" src="assets/voice/intro.wav"></audio>
+        <audio id="voice-preview" preload="none" src="assets/voice/intro-arjun.wav"></audio>
       </div>
     </section>
 
@@ -35,7 +35,8 @@
           <div><kbd>Q / R</kbd><span>क्यामेरा घुमाउने, वा माउसको दायाँ बटन थिचेर तान्ने</span></div>
           <div><kbd>SPACE</kbd><span>पैदल हुँदा आक्रमण, उडानमा माथि जाने</span></div>
           <div><kbd>C</kbd><span>प्लेन वा हेलिकप्टर तल लैजाने</span></div>
-          <div><kbd>E</kbd><span>कुरा गर्ने / उठाउने</span></div>
+          <div><kbd>E</kbd><span>पात्रसँग प्रश्न–जवाफ गर्ने वा सिकार सङ्कलन गर्ने</span></div>
+          <div><kbd>B</kbd><span>चिन्ह भएको पहाड वा रुख चढ्ने। W माथि र S तल</span></div>
           <div><kbd>H / G</kbd><span>नजिकको पात्रसँग हात मिलाउने / अँगालो हाल्ने</span></div>
           <div><kbd>X</kbd><span>मुक्का हान्ने र भिडन्त सुरु गर्ने</span></div>
           <div><kbd>F</kbd><span>गाडी, प्लेन वा हेलिकप्टर चढ्ने र झर्ने</span></div>
@@ -65,8 +66,22 @@
           <label>गन्तव्य
             <select id="travel-target"><option value="">गन्तव्य छान्नुहोस्</option></select>
           </label>
-          <p>रातो · तपाईं　सुनौलो · मिसन　निलो · हवाई मैदान / हेलिप्याड</p>
+          <p>रातो · तपाईं　सुनौलो · मिसन　निलो · हवाई मैदान　हरियो · पहाड, रुख र जंगल</p>
         </div>
+      </div>
+    </section>
+
+    <section id="conversation-screen" class="overlay conversation-overlay" role="dialog" aria-modal="true" aria-labelledby="conversation-title">
+      <div class="panel conversation-panel">
+        <header>
+          <h2 id="conversation-title">संवाद</h2>
+          <button id="conversation-close" type="button">बन्द</button>
+        </header>
+        <div class="conversation-transcript" role="status">
+          <p id="arjun-line"></p>
+          <p id="reply-line"></p>
+        </div>
+        <div id="conversation-options" class="conversation-options" aria-label="अर्जुनले सोध्ने प्रश्न"></div>
       </div>
     </section>
 
@@ -91,6 +106,8 @@
 
     <div class="travel-hud">
       <div id="travel-direction" class="travel-direction" hidden></div>
+      <div id="climb-status" class="travel-direction" hidden></div>
+      <button id="climb-control" type="button" hidden>चढ्नुहोस् · B</button>
       <div id="vehicle-status" class="vehicle-status" hidden>
         <strong id="vehicle-readout"></strong>
         <span id="vehicle-tip"></span>
@@ -100,7 +117,7 @@
       <button id="repeat-voice" type="button">संवाद फेरि सुन्नुहोस्</button>
       <button id="sound-toggle" type="button" aria-pressed="false">आवाज बन्द गर्नुहोस्</button>
     </div>
-    <audio id="dialogue-audio" preload="auto" src="assets/voice/intro.wav"></audio>
+    <audio id="dialogue-audio" preload="auto" src="assets/voice/intro-arjun.wav"></audio>
     <div id="subtitle" class="subtitle" role="status"></div>
     <div id="prompt" class="prompt"></div>
     <section id="people-actions" class="people-actions" aria-label="नजिकको पात्रसँग के गर्ने" hidden>
@@ -141,8 +158,9 @@
     </div>
   </main>
   <script src="travel.js?v=4"></script>
-  <script src="dialogue.js?v=4"></script>
-  <script src="scene.js?v=5"></script>
-  <script src="game.js?v=5"></script>
+  <script src="adventure.js?v=6"></script>
+  <script src="dialogue.js?v=6"></script>
+  <script src="scene.js?v=6"></script>
+  <script src="game.js?v=6"></script>
 </body>
 </html>

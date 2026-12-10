@@ -23,9 +23,12 @@
     const houseAtlas = load('assets/nepali-house-materials.png');
     const roadAtlas = load('assets/road-materials.png');
     const fightAtlas = load('assets/fight-poses.png');
+    const wildlifeAtlas = load('assets/wildlife.png');
+    const forestAtlas = load('assets/forest-animals.png');
+    const adventure = window.GorkheAdventure;
     let frame;
     let objects = [];
-    let personFrames, floraFrames, walkFrames, fightFrames;
+    let personFrames, floraFrames, walkFrames, fightFrames, wildlifeFrames, forestFrames;
     const ground = [];
     const roadMesh = [];
     const streets = [];
@@ -40,7 +43,7 @@
       const wave = Math.sin(x / 280 + y / 690) * 24 + Math.sin(y / 280 - x / 690) * 29;
       const hills = Math.sin(x / 430 - y / 600) * 25 + Math.sin(y / 124 + x / 220) * 6;
       const valley = 17 * Math.exp(-Math.pow((x - riverX(y)) / 115, 2));
-      return wave + hills - valley;
+      return wave + hills - valley + adventure.relief(x, y);
     }
     const at = (x, y, offset = 0) => [x, y, height(x, y) + offset];
 
@@ -58,7 +61,10 @@
         const a = at(x, y), b = at(x + cell, y), c = at(x + cell, y + cell), d = at(x, y + cell);
         const light = (a[2] - c[2]) * .55 + randomAt(x, y) * 9;
         const dry = (Math.sin(x / 190 + y / 160) + 1) * 8;
-        ground.push({ x: x + cell/2, y: y + cell/2, pts: [a, b, c, d], color: rgb(74 + dry + light, 102 + light, 49 + light * .6) });
+        const ridge = adventure.relief(x + cell/2, y + cell/2);
+        const rock = clamp((ridge - 71) / 113, 0, .75);
+        ground.push({ x: x + cell/2, y: y + cell/2, pts: [a, b, c, d],
+          color: rgb(74 + dry + light + rock*58, 102 + light + rock*23, 49 + light*.6 + rock*62) });
       }
     }
 
@@ -123,6 +129,7 @@
       }
     }
     ribbon([[520, 1510], [522, 1380], [520, 1292]], 30, '#927d63', 4.1);
+    for (const hill of adventure.hills) ribbon(hill.path, 9, '#95845d', 6);
     const square = [at(465, 1300, 4), at(566, 1300, 4), at(563, 1373, 4), at(474, 1378, 4)];
 
     for (let i = 0; i < 1250; i++) {
@@ -161,6 +168,15 @@
       { x: 459, y: 1430, size: 16, tree: false, roll: .45 },
       { x: 563, y: 1440, size: 13, tree: false, roll: .5 }
     );
+    for (const tree of adventure.trees) vegetation.push({ ...tree, tree: true, roll: .82 });
+    for (const forest of adventure.forests) {
+      for (let i = 0; i < 27; i++) {
+        const a = i * 2.399, r = 76 + randomAt(forest.x, i) * 125;
+        const x = forest.x + Math.cos(a) * r, y = forest.y + Math.sin(a) * r;
+        if (vergeDistance(x, y) < 17 || adventure.trees.some(tree => Math.hypot(x-tree.x,y-tree.y) < 38)) continue;
+        vegetation.push({ x, y, tree: true, roll: randomAt(forest.y, i), size: 57 + 60*randomAt(i, forest.y) });
+      }
+    }
     for (const p of places.filter(place => place.landmark)) {
       const tiers = p.landmark === 'सीमा चौकी' ? 1 : 3;
       for (let i = 0; i < tiers; i++) {
@@ -168,7 +184,7 @@
       }
     }
 
-    function readAtlas(image, columns, rowEdges) {
+    function readAtlas(image, columns, rowEdges, columnEdges = null) {
       if (!image.complete || !image.naturalWidth) return null;
       const atlas = document.createElement('canvas');
       atlas.width = image.naturalWidth;
@@ -180,7 +196,8 @@
       for (let row = 0; row < rowEdges.length - 1; row++) {
         const views = [];
         for (let col = 0; col < columns; col++) {
-          const x0 = Math.floor(col * atlas.width / columns), x1 = Math.floor((col + 1) * atlas.width / columns);
+          const x0 = Math.floor((columnEdges?.[col] ?? col / columns) * atlas.width);
+          const x1 = Math.floor((columnEdges?.[col + 1] ?? (col + 1) / columns) * atlas.width);
           const y0 = Math.floor(rowEdges[row] * atlas.height), y1 = Math.floor(rowEdges[row + 1] * atlas.height);
           let left = x1, right = x0, top = y1, bottom = y0;
           for (let y = y0; y < y1; y++) {
@@ -570,7 +587,9 @@
     const signs = [
       { x: 660, y: 1417, name: 'त्रिशूली सहर' }, { x: 744, y: 1504, name: 'हवाई मैदान' },
       { x: 437, y: 1840, name: 'आरुघाट गाउँ' }, { x: 1280, y: 1835, name: 'बारपाक गाउँ' },
-      { x: 2043, y: 1390, name: 'त्रिशूली सहर' }, { x: 1888, y: 772, name: 'विदुर सहर' }
+      { x: 2043, y: 1390, name: 'त्रिशूली सहर' }, { x: 1888, y: 772, name: 'विदुर सहर' },
+      ...adventure.hills.map(hill => ({ x: hill.x, y: hill.y + 9, name: 'उकालो · B' })),
+      ...adventure.forests.map(forest => ({ x: forest.x + 72, y: forest.y + 25, name: forest.label }))
     ];
     function paintSign(sign) {
       const z = height(sign.x, sign.y);
@@ -592,7 +611,8 @@
     }
 
     function person(o, row, direction, moving, time, enemy, isPlayer = false) {
-      const z = height(o.x, o.y);
+      const groundZ = height(o.x, o.y);
+      const z = groundZ + (o.lift || 0);
       const p = project(o.x, o.y, z);
       const size = enemy && o.boss ? 81 : 65;
       const step = moving ? Math.sin(time * (isPlayer ? 17 : 10) + (isPlayer ? 0 : o.x * .13)) : 0;
@@ -614,7 +634,7 @@
       const crop = fightPose || walkFrame || personFrames?.[row]?.[index];
       const ph = p.y - head.y;
       if (ph < 3 || ph > frame.h * 1.4) return;
-      shadow(o.x, o.y, o.dead ? 28 : 19, z);
+      if (!o.lift || o.lift < 55) shadow(o.x, o.y, o.dead ? 28 : 19, groundZ);
       const pw = ph * (crop ? crop[2] / crop[3] : .36);
       ctx.save();
       ctx.translate(p.x + ph * (step * .016 + sideward * extension * .11 + hitSide * recoil * .10),
@@ -661,7 +681,14 @@
           { x: side * (pw * .34 + ph * .22 * extension), y: -ph * (.60 + .09 * extension) },
           ph * .064, sleeveColors[row], '#b78460');
       }
-      if (isPlayer && !o.gesturing && strike?.kind !== 'fist' && (strike || o.weapon === 2)) {
+      if (o.treeClimb) {
+        const wave = Math.sin(o.treeClimb.step);
+        for (const side of [-1,1]) {
+          drawArm({ x: pw*.29*side, y: -ph*.71 }, { x: pw*.55*side, y: -ph*.81 },
+            { x: pw*.43*side, y: -ph*(.92 + wave*side*.085) }, ph*.061, sleeveColors[0], '#b78460');
+        }
+      }
+      if (isPlayer && !o.gesturing && !o.treeClimb && strike?.kind !== 'fist' && (strike || o.weapon === 2)) {
         const weapon = strike?.weapon ?? o.weapon;
         const side = index === 3 ? -1 : 1;
         const swing = weapon === 2 ? -.2 : -.9 + phase * 2.1;
@@ -686,6 +713,52 @@
         ctx.fillRect(p.x - bw/2, head.y - 10, bw, 4);
         ctx.fillStyle = o.side ? '#e1a56d' : '#87b1b4';
         ctx.fillRect(p.x - bw/2, head.y - 10, bw * o.health / o.maxHealth, 4);
+      }
+    }
+
+    const forestRows = { tiger:[0,0], bear:[0,2], fox:[1,0], monkey:[1,2] };
+    function drawAnimal(animal, player, time) {
+      const z = height(animal.x, animal.y);
+      const feet = project(animal.x, animal.y, z);
+      const top = project(animal.x, animal.y, z + animal.height);
+      if (!feet || !top || feet.x < -120 || feet.x > frame.w + 120) return;
+      const scale = feet.y - top.y;
+      if (scale < 3 || scale > frame.h * .65) return;
+      const facing = Math.atan2(frame.y-animal.y, frame.x-animal.x);
+      const toward = Math.cos(facing-animal.angle);
+      const flip = Math.sin(animal.angle-frame.yaw) < 0;
+      const other = forestRows[animal.kind];
+      const atlas = other ? forestAtlas : wildlifeAtlas;
+      const crop = other
+        ? forestFrames?.[other[0]]?.[other[1] + Number(!animal.down && toward > .72)]
+        : wildlifeFrames?.[animal.kind === 'boar' ? 1 : 0]?.[animal.down ? 1 : toward > .72 ? 0 : toward < -.76 ? 2 : animal.alerted ? 3 : 1];
+      shadow(animal.x, animal.y, animal.r * 1.4, z);
+      ctx.save();
+      const bounce = animal.moving ? Math.abs(Math.sin(time * (animal.alerted ? 15 : 5) + animal.phase))*scale*.09 : 0;
+      ctx.translate(feet.x, feet.y-bounce);
+      if (flip) ctx.scale(-1,1);
+      if (animal.down) ctx.rotate(Math.PI*.32);
+      if (animal.hit) ctx.filter = 'brightness(1.17)';
+      if (crop) {
+        const w = scale * crop[2]/crop[3];
+        ctx.drawImage(atlas,...crop,-w/2,-scale,w,scale);
+      } else {
+        ctx.fillStyle = animal.kind === 'boar' || animal.kind === 'bear' ? '#52483c' : '#9a744b';
+        ctx.beginPath();
+        ctx.ellipse(0,-scale*.45,scale*.63,scale*.27,0,0,TAU);
+        ctx.fill();
+        ctx.fillRect(-scale*.37,-scale*.35,scale*.08,scale*.35);
+        ctx.fillRect(scale*.32,-scale*.35,scale*.08,scale*.35);
+      }
+      ctx.restore();
+      if (!animal.down && Math.hypot(animal.x-player.x,animal.y-player.y) < 195) {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 12px system-ui';
+        ctx.strokeStyle = '#17221b';
+        ctx.lineWidth = 3;
+        ctx.strokeText(animal.name, top.x, top.y - 6);
+        ctx.fillStyle = '#f2deb7';
+        ctx.fillText(animal.name,top.x,top.y-6);
       }
     }
 
@@ -792,10 +865,10 @@
       const { player, yaw, w, h, time } = state;
       const cos = Math.cos(yaw), sin = Math.sin(yaw);
       const aircraft = player.inVehicle?.kind ? player.inVehicle : null;
-      const altitude = aircraft?.altitude || 0;
-      const follow = aircraft ? 257 : player.inVehicle ? 215 : 172;
+      const altitude = aircraft?.altitude || player.lift || 0;
+      const follow = aircraft ? 257 : player.inVehicle ? 215 : state.climb?.spot.kind === 'tree' ? 140 : 172;
       const side = state.aiming ? 42 : aircraft ? 0 : 16;
-      const tilt = aircraft ? .20 + Math.min(.14, altitude * .00035) : .20;
+      const tilt = aircraft ? .20 + Math.min(.14, altitude * .00035) : state.climb ? .26 : .20;
       const shake = state.shake * Math.sin(time * 58) * .65;
       frame = { x: player.x - cos * follow + sin * side, y: player.y - sin * follow - cos * side,
         z: height(player.x, player.y) + altitude + (aircraft ? 125 : player.inVehicle ? 103 : 91) + shake,
@@ -804,6 +877,8 @@
       floraFrames ??= readAtlas(flora, 3, [0, 1]);
       walkFrames ??= readAtlas(walkCycle, 4, [0, 1]);
       fightFrames ??= readAtlas(fightAtlas, 2, [0, .5, 1]);
+      wildlifeFrames ??= readAtlas(wildlifeAtlas, 4, [0, .5, 1]);
+      forestFrames ??= readAtlas(forestAtlas, 4, [0, .5, 1], [0, .335, .496, .825, 1]);
       sky();
       const inFrame = (x, y, margin = 0) => {
         if (!nearby(x, y, far + margin)) return false;
@@ -853,6 +928,7 @@
       });
       for (const sign of signs) add(sign, 25, () => paintSign(sign));
       for (const v of state.vehicles) add(v, 75, () => paintVehicle(v));
+      for (const animal of state.wildlife) if (!animal.collected) add(animal, 29, () => drawAnimal(animal, player, time));
       for (const n of state.npcs) {
         if (n === state.gesture?.person) continue;
         add(n, 28, () => person(n, n.model, n.angle, n.moving, time, false));
@@ -888,7 +964,8 @@
       if (state.gesture) {
         add(player, 32, () => drawGesture(player, state.gesture, time));
       } else if (!player.inVehicle) {
-        add(player, 15, () => person(player, 0, player.angle, state.walking, time, false, true));
+        const treeClimb = state.climb?.spot.kind === 'tree' ? state.climb : null;
+        add(player, 20, () => person(treeClimb ? { ...player, treeClimb } : player, 0, player.angle, state.walking, time, false, true));
       }
       objects.sort((a, b) => b.depth - a.depth);
       for (const o of objects) {
@@ -899,6 +976,9 @@
       missionMark(state.target, time);
       missionMark(state.waypoint, time, '#8dd8f6');
       markPerson(state.socialTarget);
+      for (const tree of adventure.trees) {
+        if (Math.hypot(tree.x-player.x,tree.y-player.y) < 125 && !state.climb) missionMark(tree, time, '#bfe49e');
+      }
     }
 
     return { draw };
