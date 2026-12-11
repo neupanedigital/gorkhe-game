@@ -127,7 +127,7 @@
     npcs.push(
       { x: 580, y: 1415, r: 14, name: 'माया आमा', line: npcLines[0][1], model: 1, walk: Math.PI * .66, stationary: true },
       { x: 484, y: 1449, r: 14, name: 'चिया साहु', line: npcLines[1][1], model: 2, walk: .9, stationary: true },
-      { x: 542, y: 1370, r: 14, name: 'गीत गाउने गोर्खाली', line: 'गोरखाको डाँडैमा जून झुल्कियो, गाउँको माया मनमा फुल्यो।', model: 1, walk: 2.1, stationary: true, singer: true },
+      { x: 550, y: 1495, r: 14, name: 'गीत गाउने गायिका', line: 'गोरखाको डाँडैमा जून झुल्कियो, गाउँको माया मनमा फुल्यो।', model: 1, walk: 2.1, stationary: true, singer: true, seated: true },
       { x: 610, y: 1360, r: 14, name: 'विष्णु', line: 'सहिष्णु, गाउँका मान्छेहरू तिमीलाई पर्खिरहेका छन्।', model: 2, walk: 2.9, stationary: true },
       { x: 2450, y: 570, r: 15, name: 'पृथ्वीनारायण शाह', line: 'नेपालका पहाडी राज्यलाई एकताबद्ध पार्ने हाम्रो सपना हो।', model: 2, walk: 1.5, stationary: true },
       { x: 2490, y: 610, r: 15, name: 'भीमसेन थापा', line: 'देशको रक्षा र स्वाभिमानका लागि एकजुट भएर अघि बढ्नुपर्छ।', model: 0, walk: 2.7, stationary: true },
@@ -202,7 +202,17 @@
       subtitleTimer = 5.7;
     }
     const clip = dialogueClips.get(line);
-    if (!clip) return;
+    if (!clip) {
+      if (!muted && 'speechSynthesis' in window) {
+        speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(line);
+        utterance.lang = 'ne-NP';
+        utterance.rate = .88;
+        utterance.onend = advanceConversation;
+        speechSynthesis.speak(utterance);
+      }
+      return;
+    }
     dialogueAudio.pause();
     dialogueAudio.removeAttribute('data-play-failed');
     const url = 'assets/voice/' + clip + '.wav';
@@ -501,6 +511,11 @@
         enemy.attackCd = .28;
         reportSocial(`${enemy.name} प्रतिकार गर्न अघि सर्नुभयो।`);
       }
+      for (const bystander of npcs) {
+        if (bystander === enemy || bystander.dead || dist(bystander, enemy) > 210) continue;
+        bystander.target = enemy;
+        bystander.provokedUntil = Math.max(bystander.provokedUntil, gameTime + 6);
+      }
     }
     if (enemy.health > 0) return damage > 0;
     enemy.dead = true;
@@ -583,6 +598,7 @@
     if (!conversation) return;
     for (const option of $('conversation-options').children) option.disabled = true;
     $('reply-line').textContent = person.name + ' · ' + person.line;
+    speak(person.name, person.line, false);
     const notes = [392, 440, 494, 587, 494, 440, 392, 330];
     notes.forEach((frequency, index) => setTimeout(() => tone(frequency, .32, 'sine', .045), index * 360));
     setTimeout(() => {
@@ -893,6 +909,10 @@
         const bearing = Math.abs(wrapAngle(angleTo(player, enemy) - player.angle));
         if (bearing < 1) landed = damageEnemy(enemy, damage) || landed;
       }
+      for (const person of npcs) {
+        if (person.dead || dist(player, person) >= range + person.r) continue;
+        if (Math.abs(wrapAngle(angleTo(player, person) - player.angle)) < 1) landed = damageEnemy(person, damage) || landed;
+      }
       for (const animal of wildlife) {
         if (!animal.down && dist(player,animal) < range+animal.r && Math.abs(wrapAngle(angleTo(player,animal)-player.angle)) < 1) {
           landed = damageAnimal(animal, damage) || landed;
@@ -907,7 +927,10 @@
 
   function chooseOpponent(fighter) {
     const distance = dist(fighter, player);
-    if (fighter.civilian) return !player.inVehicle && fighter.provokedUntil > gameTime && distance < 245 ? player : null;
+    if (fighter.civilian) {
+      if (fighter.target && !fighter.target.dead && dist(fighter, fighter.target) < 245) return fighter.target;
+      return !player.inVehicle && fighter.provokedUntil > gameTime && distance < 245 ? player : null;
+    }
     if ((!fighter.market && distance < 92) || (distance < 240 && fighter.provokedUntil > gameTime)) return player;
     let opponent = null;
     let closest = 235;

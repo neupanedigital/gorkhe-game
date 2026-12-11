@@ -706,6 +706,18 @@
           ctx.fill();
         }
       }
+      if (o.seated && !o.dead) {
+        ctx.fillStyle = '#8e4639';
+        ctx.beginPath();
+        ctx.ellipse(0, -ph * .18, pw * .42, ph * .12, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#efcf74';
+        for (let i = 0; i < 3; i++) {
+          const noteY = -ph * (.55 + (time * .42 + i * .3) % .34);
+          ctx.font = `${Math.max(10, ph * .15)}px sans-serif`;
+          ctx.fillText('♪', pw * (.28 + i * .08), noteY);
+        }
+      }
       ctx.restore();
       if ((enemy || o.provokedUntil > time) && !o.dead && !o.gesturing) {
         const bw = clamp(ph * .44, 18, 55);
