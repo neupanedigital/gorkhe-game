@@ -89,14 +89,6 @@
     });
   }
   seedBuildings();
-  function hitsHouse(x, y, radius) {
-    return buildings.some(house => {
-      const dx = x - house.x, dy = y - house.y;
-      const c = Math.cos(house.rot), s = Math.sin(house.rot);
-      const localX = dx * c + dy * s, localY = -dx * s + dy * c;
-      return Math.abs(localX) < house.w / 2 + radius && Math.abs(localY) < house.h / 2 + radius;
-    });
-  }
   const scene = window.createGorkheScene(ctx, { world: WORLD, roads, places, buildings });
 
   const missions = [
@@ -135,10 +127,6 @@
     npcs.push(
       { x: 580, y: 1415, r: 14, name: 'माया आमा', line: npcLines[0][1], model: 1, walk: Math.PI * .66, stationary: true },
       { x: 484, y: 1449, r: 14, name: 'चिया साहु', line: npcLines[1][1], model: 2, walk: .9, stationary: true },
-      { x: 550, y: 1495, r: 14, name: 'गीत गाउने गायिका', line: 'गोरखाको डाँडैमा जून झुल्कियो, गाउँको माया मनमा फुल्यो।', model: 1, walk: 2.1, stationary: true, singer: true, seated: true },
-      { x: 610, y: 1360, r: 14, name: 'विष्णु', line: 'सहिष्णु, गाउँका मान्छेहरू तिमीलाई पर्खिरहेका छन्।', model: 2, walk: 2.9, stationary: true },
-      { x: 2450, y: 570, r: 15, name: 'पृथ्वीनारायण शाह', line: 'नेपालका पहाडी राज्यलाई एकताबद्ध पार्ने हाम्रो सपना हो।', model: 2, walk: 1.5, stationary: true },
-      { x: 2490, y: 610, r: 15, name: 'भीमसेन थापा', line: 'देशको रक्षा र स्वाभिमानका लागि एकजुट भएर अघि बढ्नुपर्छ।', model: 0, walk: 2.7, stationary: true },
       { x: 650, y: 459, r: 14, name: 'दुर्गा दाइ', line: dialogue.durga.text, model: 2, walk: Math.PI / 2, stationary: true },
       { x: 729, y: 1575, r: 14, name: 'विमान चालक', line: dialogue.pilot.text, model: 2, walk: 2.4, stationary: true },
       { x: 2088, y: 1488, r: 14, name: 'स्थानीय बासिन्दा', line: dialogue.city.text, model: 1, walk: 1.6, stationary: true }
@@ -210,17 +198,7 @@
       subtitleTimer = 5.7;
     }
     const clip = dialogueClips.get(line);
-    if (!clip) {
-      if (!muted && 'speechSynthesis' in window) {
-        speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(line);
-        utterance.lang = 'ne-NP';
-        utterance.rate = .88;
-        utterance.onend = advanceConversation;
-        speechSynthesis.speak(utterance);
-      }
-      return;
-    }
+    if (!clip) return;
     dialogueAudio.pause();
     dialogueAudio.removeAttribute('data-play-failed');
     const url = 'assets/voice/' + clip + '.wav';
@@ -286,7 +264,7 @@
     initAudio(); ui.start.classList.remove('visible'); ui.help.classList.remove('visible'); ui.ending.classList.remove('visible');
     $('game-shell').classList.add('playing');
     ui.hud.classList.add('visible'); ui.mission.classList.add('visible'); running=true; paused=false; last=performance.now();
-    speak('सहिष्णु', dialogue.intro.text); requestAnimationFrame(loop);
+    speak('अर्जुन', dialogue.intro.text); requestAnimationFrame(loop);
   }
   $('start-btn').onclick=startGame;
   $('how-btn').onclick=()=>{ui.start.classList.remove('visible');ui.help.classList.add('visible');};
@@ -459,7 +437,7 @@
     person.angle = wrapAngle(direction + Math.PI);
     const side = wrapAngle(camera.yaw - direction) < 0 ? -1 : 1;
     gesture = { kind, person, duration, elapsed: 0, direction, side, amount: 0 };
-    reportSocial(kind === 'hug' ? `${person.name} र सहिष्णुले अँगालो हाले।` : `${person.name} र सहिष्णुले हात मिलाए।`);
+    reportSocial(kind === 'hug' ? `${person.name} र अर्जुनले अँगालो हाले।` : `${person.name} र अर्जुनले हात मिलाए।`);
     tone(kind === 'hug' ? 304 : 380, .2, 'sine', .035);
   }
 
@@ -519,11 +497,6 @@
         enemy.attackCd = .28;
         reportSocial(`${enemy.name} प्रतिकार गर्न अघि सर्नुभयो।`);
       }
-      for (const bystander of npcs) {
-        if (bystander === enemy || bystander.dead || dist(bystander, enemy) > 210) continue;
-        bystander.target = enemy;
-        bystander.provokedUntil = Math.max(bystander.provokedUntil, gameTime + 6);
-      }
     }
     if (enemy.health > 0) return damage > 0;
     enemy.dead = true;
@@ -582,13 +555,6 @@
     ui.subtitle.classList.remove('show');
     const choices = $('conversation-options');
     choices.replaceChildren();
-    if (person.singer) {
-      const song = document.createElement('button');
-      song.type = 'button';
-      song.textContent = 'गोर्खाली गीत सुनौँ';
-      song.addEventListener('click', () => playFolkSong(person, song));
-      choices.append(song);
-    }
     for (const [question, answer, isMission] of options) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -598,31 +564,17 @@
     }
     panel.classList.add('visible');
     choices.firstElementChild.focus();
-    if (person.singer) playFolkSong(person, choices.firstElementChild);
     for (const key of Object.keys(keys)) delete keys[key];
     mouse.down = false;
-  }
-
-  function playFolkSong(person, button) {
-    if (!conversation) return;
-    for (const option of $('conversation-options').children) option.disabled = true;
-    $('reply-line').textContent = person.name + ' · सारङ्गीमा रेशम फिरिरी';
-    const player = document.createElement('iframe');
-    player.title = 'सारङ्गीमा रेशम फिरिरी';
-    player.allow = 'autoplay; encrypted-media; picture-in-picture';
-    player.allowFullscreen = true;
-    player.src = 'https://www.youtube-nocookie.com/embed/5TFV_5bYXXI?autoplay=1&playsinline=1&rel=0';
-    $('song-player').replaceChildren(player);
   }
 
   function chooseConversation(question, answer, isMission, button) {
     if (!conversation || conversation.next) return;
     const options = $('conversation-options');
     for (const option of options.children) option.disabled = true;
-    $('arjun-line').textContent = 'सहिष्णु · ' + dialogue[question].text;
+    $('arjun-line').textContent = 'अर्जुन · ' + dialogue[question].text;
     $('reply-line').textContent = '';
-    $('song-player').replaceChildren();
-    playConversation('सहिष्णु', question, () => {
+    playConversation('अर्जुन', question, () => {
       const name = conversation.name;
       $('reply-line').textContent = name + ' · ' + dialogue[answer].text;
       if (isMission && !button.dataset.completed) {
@@ -655,7 +607,6 @@
     if (conversation) dialogueAudio.pause();
     clearTimeout(conversationTimer);
     conversation = null;
-    $('song-player').replaceChildren();
     $('conversation-screen').classList.remove('visible');
   }
   $('conversation-close').onclick = closeConversation;
@@ -707,7 +658,7 @@
     walking = action.spot.kind === 'hill' && before !== action.fraction;
     if (action.fraction === 1 && !action.reached) {
       action.reached = true;
-      toast(action.spot.kind === 'tree' ? 'सहिष्णु हाँगामा पुग्यो।' : 'सहिष्णु चुचुरोमा पुग्यो।');
+      toast(action.spot.kind === 'tree' ? 'अर्जुन हाँगामा पुग्यो।' : 'अर्जुन चुचुरोमा पुग्यो।');
     }
     if (action.fraction === 0 && intent < 0) stopClimb();
   }
@@ -760,7 +711,7 @@
   function completeMission() {
     const old=missions[missionIndex]; player.cash+=600;player.honor+=200;toast(`मिसन पूरा: ${old.title}`);tone(660,.25);setTimeout(()=>tone(880,.3),140);
     missionIndex++;missionKills=0;missionSpawned=false;
-    if(missionIndex>=missions.length){missionIndex=missions.length;finished=true;setTimeout(()=>{ui.ending.classList.add('visible');$('final-score').textContent=`सम्मान: ${ne(player.honor)} · कमाइ: ${money(player.cash)}`;speak('सहिष्णु', dialogue.ending.text);},1200);}
+    if(missionIndex>=missions.length){missionIndex=missions.length;finished=true;setTimeout(()=>{ui.ending.classList.add('visible');$('final-score').textContent=`सम्मान: ${ne(player.honor)} · कमाइ: ${money(player.cash)}`;speak('अर्जुन', dialogue.ending.text);},1200);}
     updateMissionUI();
   }
 
@@ -809,10 +760,8 @@
     if (strike?.kind === 'fist' && !strike.landed) {
       const stride = Math.min(strike.approach, dt * 258);
       strike.approach -= stride;
-      const x = clamp(player.x + Math.cos(player.angle) * stride, 22, WORLD.w - 22);
-      const y = clamp(player.y + Math.sin(player.angle) * stride, 22, WORLD.h - 22);
-      if (!hitsHouse(x, player.y, 13)) player.x = x;
-      if (!hitsHouse(player.x, y, 13)) player.y = y;
+      player.x = clamp(player.x + Math.cos(player.angle) * stride, 22, WORLD.w - 22);
+      player.y = clamp(player.y + Math.sin(player.angle) * stride, 22, WORLD.h - 22);
       walking = false;
       return;
     }
@@ -826,10 +775,8 @@
     walking = length > .08;
     if (player.attackCd <= 0) player.angle = walking ? Math.atan2(dy, dx) : camera.yaw;
     const speed = player.speed * (keys.ShiftLeft ? 1.35 : 1) * dt / Math.max(1, length);
-    const x = clamp(player.x + dx * speed, 22, WORLD.w - 22);
-    const y = clamp(player.y + dy * speed, 22, WORLD.h - 22);
-    if (!hitsHouse(x, player.y, 13)) player.x = x;
-    if (!hitsHouse(player.x, y, 13)) player.y = y;
+    player.x = clamp(player.x + dx * speed, 22, WORLD.w - 22);
+    player.y = clamp(player.y + dy * speed, 22, WORLD.h - 22);
   }
   function updateVehicle(v,dt){
     const throttle=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-mobileMove.y;
@@ -842,20 +789,7 @@
       return;
     }
     v.speed+=throttle*560*dt;v.speed*=Math.pow(.36,dt);v.speed=clamp(v.speed,-v.max*.38,v.max);v.a+=steer*2.15*dt*clamp(Math.abs(v.speed)/90,.25,1)*(v.speed>=0?1:-1);
-    const nextX=clamp(v.x+Math.cos(v.a)*v.speed*dt,30,WORLD.w-30), nextY=clamp(v.y+Math.sin(v.a)*v.speed*dt,30,WORLD.h-30);
-    if (hitsHouse(nextX, nextY, 37)) {
-      const impact = Math.abs(v.speed);
-      v.speed *= -.16;
-      camera.shake = Math.min(12, 4 + impact * .025);
-      if (!v.lastHouseImpact || gameTime - v.lastHouseImpact > 1.4) {
-        toast('गाडी घरको भित्तामा ठोक्कियो');
-        v.lastHouseImpact = gameTime;
-      }
-      tone(82, .14, 'triangle', .07);
-    } else {
-      v.x=nextX;v.y=nextY;
-    }
-    player.x=v.x;player.y=v.y;player.angle=v.a;
+    v.x=clamp(v.x+Math.cos(v.a)*v.speed*dt,30,WORLD.w-30);v.y=clamp(v.y+Math.sin(v.a)*v.speed*dt,30,WORLD.h-30);player.x=v.x;player.y=v.y;player.angle=v.a;
     camera.yaw = wrapAngle(camera.yaw + wrapAngle(v.a - camera.yaw) * Math.min(1, dt * 6));
     enemies.forEach(en=>{if(!en.dead&&dist(v,en)<40&&Math.abs(v.speed)>130){damageEnemy(en,Math.abs(v.speed)*.17);v.speed*=.6;camera.shake=7;}});
   }
@@ -936,10 +870,6 @@
         const bearing = Math.abs(wrapAngle(angleTo(player, enemy) - player.angle));
         if (bearing < 1) landed = damageEnemy(enemy, damage) || landed;
       }
-      for (const person of npcs) {
-        if (person.dead || dist(player, person) >= range + person.r) continue;
-        if (Math.abs(wrapAngle(angleTo(player, person) - player.angle)) < 1) landed = damageEnemy(person, damage) || landed;
-      }
       for (const animal of wildlife) {
         if (!animal.down && dist(player,animal) < range+animal.r && Math.abs(wrapAngle(angleTo(player,animal)-player.angle)) < 1) {
           landed = damageAnimal(animal, damage) || landed;
@@ -954,10 +884,7 @@
 
   function chooseOpponent(fighter) {
     const distance = dist(fighter, player);
-    if (fighter.civilian) {
-      if (fighter.target && !fighter.target.dead && dist(fighter, fighter.target) < 245) return fighter.target;
-      return !player.inVehicle && fighter.provokedUntil > gameTime && distance < 245 ? player : null;
-    }
+    if (fighter.civilian) return !player.inVehicle && fighter.provokedUntil > gameTime && distance < 245 ? player : null;
     if ((!fighter.market && distance < 92) || (distance < 240 && fighter.provokedUntil > gameTime)) return player;
     let opponent = null;
     let closest = 235;

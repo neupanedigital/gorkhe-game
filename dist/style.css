@@ -199,7 +199,6 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .conversation-transcript p { margin: .6rem 0; }
 .conversation-transcript p:empty { display: none; }
 #reply-line { color: #d9ebbc; }
-#song-player iframe { display: block; width: 100%; aspect-ratio: 16 / 9; margin-top: .7rem; border: 0; border-radius: 5px; }
 #climb-control { pointer-events: auto; margin-top: 6px; font-size: .85rem; }
 .climbing-controls [data-lift] { display: block; background: #36533b; touch-action: none; }
 .climbing-controls [data-action="attack"], .climbing-controls [data-action="weapon"] { display: none; }
