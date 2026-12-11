@@ -89,6 +89,14 @@
     });
   }
   seedBuildings();
+  function hitsHouse(x, y, radius) {
+    return buildings.some(house => {
+      const dx = x - house.x, dy = y - house.y;
+      const c = Math.cos(house.rot), s = Math.sin(house.rot);
+      const localX = dx * c + dy * s, localY = -dx * s + dy * c;
+      return Math.abs(localX) < house.w / 2 + radius && Math.abs(localY) < house.h / 2 + radius;
+    });
+  }
   const scene = window.createGorkheScene(ctx, { world: WORLD, roads, places, buildings });
 
   const missions = [
@@ -801,8 +809,10 @@
     if (strike?.kind === 'fist' && !strike.landed) {
       const stride = Math.min(strike.approach, dt * 258);
       strike.approach -= stride;
-      player.x = clamp(player.x + Math.cos(player.angle) * stride, 22, WORLD.w - 22);
-      player.y = clamp(player.y + Math.sin(player.angle) * stride, 22, WORLD.h - 22);
+      const x = clamp(player.x + Math.cos(player.angle) * stride, 22, WORLD.w - 22);
+      const y = clamp(player.y + Math.sin(player.angle) * stride, 22, WORLD.h - 22);
+      if (!hitsHouse(x, player.y, 13)) player.x = x;
+      if (!hitsHouse(player.x, y, 13)) player.y = y;
       walking = false;
       return;
     }
@@ -816,8 +826,10 @@
     walking = length > .08;
     if (player.attackCd <= 0) player.angle = walking ? Math.atan2(dy, dx) : camera.yaw;
     const speed = player.speed * (keys.ShiftLeft ? 1.35 : 1) * dt / Math.max(1, length);
-    player.x = clamp(player.x + dx * speed, 22, WORLD.w - 22);
-    player.y = clamp(player.y + dy * speed, 22, WORLD.h - 22);
+    const x = clamp(player.x + dx * speed, 22, WORLD.w - 22);
+    const y = clamp(player.y + dy * speed, 22, WORLD.h - 22);
+    if (!hitsHouse(x, player.y, 13)) player.x = x;
+    if (!hitsHouse(player.x, y, 13)) player.y = y;
   }
   function updateVehicle(v,dt){
     const throttle=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-mobileMove.y;
@@ -830,7 +842,20 @@
       return;
     }
     v.speed+=throttle*560*dt;v.speed*=Math.pow(.36,dt);v.speed=clamp(v.speed,-v.max*.38,v.max);v.a+=steer*2.15*dt*clamp(Math.abs(v.speed)/90,.25,1)*(v.speed>=0?1:-1);
-    v.x=clamp(v.x+Math.cos(v.a)*v.speed*dt,30,WORLD.w-30);v.y=clamp(v.y+Math.sin(v.a)*v.speed*dt,30,WORLD.h-30);player.x=v.x;player.y=v.y;player.angle=v.a;
+    const nextX=clamp(v.x+Math.cos(v.a)*v.speed*dt,30,WORLD.w-30), nextY=clamp(v.y+Math.sin(v.a)*v.speed*dt,30,WORLD.h-30);
+    if (hitsHouse(nextX, nextY, 37)) {
+      const impact = Math.abs(v.speed);
+      v.speed *= -.16;
+      camera.shake = Math.min(12, 4 + impact * .025);
+      if (!v.lastHouseImpact || gameTime - v.lastHouseImpact > 1.4) {
+        toast('गाडी घरको भित्तामा ठोक्कियो');
+        v.lastHouseImpact = gameTime;
+      }
+      tone(82, .14, 'triangle', .07);
+    } else {
+      v.x=nextX;v.y=nextY;
+    }
+    player.x=v.x;player.y=v.y;player.angle=v.a;
     camera.yaw = wrapAngle(camera.yaw + wrapAngle(v.a - camera.yaw) * Math.min(1, dt * 6));
     enemies.forEach(en=>{if(!en.dead&&dist(v,en)<40&&Math.abs(v.speed)>130){damageEnemy(en,Math.abs(v.speed)*.17);v.speed*=.6;camera.shake=7;}});
   }

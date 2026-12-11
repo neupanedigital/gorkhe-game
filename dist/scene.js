@@ -375,55 +375,30 @@
 
     function houseWall(face, i, h, style, close, front) {
       const panel = (a, b, lo, hi, color) => polygon([face(a, lo), face(b, lo), face(b, hi), face(a, hi)], color);
-      const surface = (a, b, lo, hi, color, tile, shade) => {
-        const points = [face(a, hi), face(b, hi), face(b, lo), face(a, lo)];
-        polygon(points, color);
-        texturedFace(points, tile, shade);
-      };
-      const shade = [.21, .12, .055, .27][i];
       const brick = style === 'brick';
       const plaster = style === 'plaster';
-      const color = brick ? '#a5654d' : plaster ? '#c29a66' : '#887b68';
-      const base = plaster ? h * .14 : h * .08;
-      surface(0, 1, -9, base, '#72695b', 0, shade + .15);
-      surface(0, 1, base, h, color, brick ? 1 : plaster ? 3 : 0, shade);
-      panel(0, 1, h * .46, h * .49, brick ? '#423027' : '#87482e');
-      panel(0, 1, h * .88, h * .965, '#1e17144d');
-      if (plaster) panel(0, 1, base, base + h * .055, '#8f3e28');
-      const timber = brick ? '#38251b' : '#493126';
-      const trim = plaster ? '#ded2af' : brick ? '#6d402c' : '#8a6b4c';
-
-      function window(a, b, lo, hi) {
-        panel(a - .022, b + .022, lo - .025*h, hi + .032*h, trim);
-        panel(a, b, lo, hi, '#271d16');
-        panel(a + .018, b - .018, lo + .027*h, hi - .018*h, '#191816');
-        panel(a - .029, b + .029, lo - .036*h, lo - .017*h, timber);
-        if (!close) return;
-        for (let col = 1; col <= 3; col++) {
-          const t = mix(a, b, col / 4);
-          panel(t - .004, t + .004, lo, hi, '#76583e');
-        }
-        for (let row = 1; row <= 2; row++) {
-          const t = mix(lo, hi, row / 3);
-          panel(a, b, t - .004*h, t + .004*h, '#76583e');
+      const color = brick ? '#a06e52' : plaster ? '#bc9a70' : '#81776a';
+      const courses = close ? 8 : 4;
+      panel(0, 1, -8, h, color);
+      for (let row = 1; row <= courses; row++) {
+        const low = h * row / (courses + 1);
+        panel(0, 1, low, low + .55, '#28221b3c');
+        if (close) for (let col = 1; col < 8; col++) {
+          const a = (col - (row % 2) * .5) / 8;
+          panel(a, a + .008, low - h / (courses + 1), low, '#32282044');
         }
       }
-      if (h >= 51 && front) {
-        window(.13, .29, h * .60, h * .80);
-        window(.42, .57, h * .60, h * .80);
-        window(.70, .86, h * .60, h * .80);
-        window(.14, .28, h * .20, h * .35);
-        window(.71, .86, h * .20, h * .35);
-      } else {
-        window(.16, .31, h * .43, h * .71);
-        window(.69, .84, h * .43, h * .71);
+      const trim = plaster ? '#d8c7a2' : '#d3b58d';
+      for (const [a,b] of [[.13,.29],[.70,.86]]) {
+        panel(a, b, h * .46, h * .78, trim);
+        panel(a + .03, b - .03, h * .50, h * .74, '#39322a');
       }
       if (front) {
-        panel(.382, .618, .01*h, .415*h, trim);
-        panel(.406, .594, .01*h, .383*h, timber);
+        panel(.38, .62, 0, h * .59, trim);
+        panel(.41, .59, .01*h, .55*h, '#473326');
         panel(.428, .571, .01*h, .364*h, '#241b16');
-        panel(.493, .506, .02*h, .363*h, '#71533c');
-        if (close) panel(.524, .539, h * .165, h * .186, '#bc9656');
+        panel(.493, .506, .02*h, .55*h, '#71533c');
+        if (close) panel(.535, .55, h * .27, h * .30, '#bc9656');
       }
     }
 
@@ -571,6 +546,12 @@
       plot('#bac6bb', [-17,-v.h*.38,35], [2,-v.h*.38,36], [2,v.h*.38,36], [-17,v.h*.38,35]);
       plot('#92aeb4', [2,-v.h*.38,36], [8,-v.h*.48,26], [8,v.h*.48,26], [2,v.h*.38,36]);
       plot('#5d706e', [-20,-v.h*.48,26], [-17,-v.h*.38,35], [-17,v.h*.38,35], [-20,v.h*.48,26]);
+      for (const side of [-1, 1]) {
+        plot('#d7d0a5', [v.w*.40, side*v.h*.26, 17], [v.w*.48, side*v.h*.26, 17], [v.w*.48, side*v.h*.42, 17], [v.w*.40, side*v.h*.42, 17]);
+        plot('#6f2722', [-v.w*.46, side*v.h*.28, 13], [-v.w*.49, side*v.h*.28, 13], [-v.w*.49, side*v.h*.42, 13], [-v.w*.46, side*v.h*.42, 13]);
+      }
+      plot('#343735', [v.w*.49,-v.h*.36,7], [v.w*.52,-v.h*.36,11], [v.w*.52,v.h*.36,11], [v.w*.49,v.h*.36,7]);
+      plot('#444640', [-v.w*.48,-v.h*.36,7], [-v.w*.51,-v.h*.36,11], [-v.w*.51,v.h*.36,11], [-v.w*.48,v.h*.36,7]);
     }
 
     function paintPad(pad) {
