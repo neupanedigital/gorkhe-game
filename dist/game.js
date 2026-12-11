@@ -590,6 +590,7 @@
     }
     panel.classList.add('visible');
     choices.firstElementChild.focus();
+    if (person.singer) playFolkSong(person, choices.firstElementChild);
     for (const key of Object.keys(keys)) delete keys[key];
     mouse.down = false;
   }
