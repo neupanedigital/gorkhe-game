@@ -597,14 +597,13 @@
   function playFolkSong(person, button) {
     if (!conversation) return;
     for (const option of $('conversation-options').children) option.disabled = true;
-    $('reply-line').textContent = person.name + ' · ' + person.line;
-    speak(person.name, person.line, false);
-    const notes = [392, 440, 494, 587, 494, 440, 392, 330];
-    notes.forEach((frequency, index) => setTimeout(() => tone(frequency, .32, 'sine', .045), index * 360));
-    setTimeout(() => {
-      if (!conversation) return;
-      for (const option of $('conversation-options').children) option.disabled = false;
-    }, notes.length * 360);
+    $('reply-line').textContent = person.name + ' · सारङ्गीमा रेशम फिरिरी';
+    const player = document.createElement('iframe');
+    player.title = 'सारङ्गीमा रेशम फिरिरी';
+    player.allow = 'autoplay; encrypted-media; picture-in-picture';
+    player.allowFullscreen = true;
+    player.src = 'https://www.youtube-nocookie.com/embed/5TFV_5bYXXI?autoplay=1&playsinline=1&rel=0';
+    $('song-player').replaceChildren(player);
   }
 
   function chooseConversation(question, answer, isMission, button) {
@@ -613,6 +612,7 @@
     for (const option of options.children) option.disabled = true;
     $('arjun-line').textContent = 'सहिष्णु · ' + dialogue[question].text;
     $('reply-line').textContent = '';
+    $('song-player').replaceChildren();
     playConversation('सहिष्णु', question, () => {
       const name = conversation.name;
       $('reply-line').textContent = name + ' · ' + dialogue[answer].text;
@@ -646,6 +646,7 @@
     if (conversation) dialogueAudio.pause();
     clearTimeout(conversationTimer);
     conversation = null;
+    $('song-player').replaceChildren();
     $('conversation-screen').classList.remove('visible');
   }
   $('conversation-close').onclick = closeConversation;
