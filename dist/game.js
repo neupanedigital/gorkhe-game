@@ -127,6 +127,10 @@
     npcs.push(
       { x: 580, y: 1415, r: 14, name: 'माया आमा', line: npcLines[0][1], model: 1, walk: Math.PI * .66, stationary: true },
       { x: 484, y: 1449, r: 14, name: 'चिया साहु', line: npcLines[1][1], model: 2, walk: .9, stationary: true },
+      { x: 542, y: 1370, r: 14, name: 'गीत गाउने गोर्खाली', line: 'गोरखाको डाँडैमा जून झुल्कियो, गाउँको माया मनमा फुल्यो।', model: 1, walk: 2.1, stationary: true, singer: true },
+      { x: 610, y: 1360, r: 14, name: 'विष्णु', line: 'सहिष्णु, गाउँका मान्छेहरू तिमीलाई पर्खिरहेका छन्।', model: 2, walk: 2.9, stationary: true },
+      { x: 2450, y: 570, r: 15, name: 'पृथ्वीनारायण शाह', line: 'नेपालका पहाडी राज्यलाई एकताबद्ध पार्ने हाम्रो सपना हो।', model: 2, walk: 1.5, stationary: true },
+      { x: 2490, y: 610, r: 15, name: 'भीमसेन थापा', line: 'देशको रक्षा र स्वाभिमानका लागि एकजुट भएर अघि बढ्नुपर्छ।', model: 0, walk: 2.7, stationary: true },
       { x: 650, y: 459, r: 14, name: 'दुर्गा दाइ', line: dialogue.durga.text, model: 2, walk: Math.PI / 2, stationary: true },
       { x: 729, y: 1575, r: 14, name: 'विमान चालक', line: dialogue.pilot.text, model: 2, walk: 2.4, stationary: true },
       { x: 2088, y: 1488, r: 14, name: 'स्थानीय बासिन्दा', line: dialogue.city.text, model: 1, walk: 1.6, stationary: true }
@@ -264,7 +268,7 @@
     initAudio(); ui.start.classList.remove('visible'); ui.help.classList.remove('visible'); ui.ending.classList.remove('visible');
     $('game-shell').classList.add('playing');
     ui.hud.classList.add('visible'); ui.mission.classList.add('visible'); running=true; paused=false; last=performance.now();
-    speak('अर्जुन', dialogue.intro.text); requestAnimationFrame(loop);
+    speak('सहिष्णु', dialogue.intro.text); requestAnimationFrame(loop);
   }
   $('start-btn').onclick=startGame;
   $('how-btn').onclick=()=>{ui.start.classList.remove('visible');ui.help.classList.add('visible');};
@@ -437,7 +441,7 @@
     person.angle = wrapAngle(direction + Math.PI);
     const side = wrapAngle(camera.yaw - direction) < 0 ? -1 : 1;
     gesture = { kind, person, duration, elapsed: 0, direction, side, amount: 0 };
-    reportSocial(kind === 'hug' ? `${person.name} र अर्जुनले अँगालो हाले।` : `${person.name} र अर्जुनले हात मिलाए।`);
+    reportSocial(kind === 'hug' ? `${person.name} र सहिष्णुले अँगालो हाले।` : `${person.name} र सहिष्णुले हात मिलाए।`);
     tone(kind === 'hug' ? 304 : 380, .2, 'sine', .035);
   }
 
@@ -555,6 +559,13 @@
     ui.subtitle.classList.remove('show');
     const choices = $('conversation-options');
     choices.replaceChildren();
+    if (person.singer) {
+      const song = document.createElement('button');
+      song.type = 'button';
+      song.textContent = 'गोर्खाली गीत सुनौँ';
+      song.addEventListener('click', () => playFolkSong(person, song));
+      choices.append(song);
+    }
     for (const [question, answer, isMission] of options) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -568,13 +579,25 @@
     mouse.down = false;
   }
 
+  function playFolkSong(person, button) {
+    if (!conversation) return;
+    for (const option of $('conversation-options').children) option.disabled = true;
+    $('reply-line').textContent = person.name + ' · ' + person.line;
+    const notes = [392, 440, 494, 587, 494, 440, 392, 330];
+    notes.forEach((frequency, index) => setTimeout(() => tone(frequency, .32, 'sine', .045), index * 360));
+    setTimeout(() => {
+      if (!conversation) return;
+      for (const option of $('conversation-options').children) option.disabled = false;
+    }, notes.length * 360);
+  }
+
   function chooseConversation(question, answer, isMission, button) {
     if (!conversation || conversation.next) return;
     const options = $('conversation-options');
     for (const option of options.children) option.disabled = true;
-    $('arjun-line').textContent = 'अर्जुन · ' + dialogue[question].text;
+    $('arjun-line').textContent = 'सहिष्णु · ' + dialogue[question].text;
     $('reply-line').textContent = '';
-    playConversation('अर्जुन', question, () => {
+    playConversation('सहिष्णु', question, () => {
       const name = conversation.name;
       $('reply-line').textContent = name + ' · ' + dialogue[answer].text;
       if (isMission && !button.dataset.completed) {
@@ -658,7 +681,7 @@
     walking = action.spot.kind === 'hill' && before !== action.fraction;
     if (action.fraction === 1 && !action.reached) {
       action.reached = true;
-      toast(action.spot.kind === 'tree' ? 'अर्जुन हाँगामा पुग्यो।' : 'अर्जुन चुचुरोमा पुग्यो।');
+      toast(action.spot.kind === 'tree' ? 'सहिष्णु हाँगामा पुग्यो।' : 'सहिष्णु चुचुरोमा पुग्यो।');
     }
     if (action.fraction === 0 && intent < 0) stopClimb();
   }
@@ -711,7 +734,7 @@
   function completeMission() {
     const old=missions[missionIndex]; player.cash+=600;player.honor+=200;toast(`मिसन पूरा: ${old.title}`);tone(660,.25);setTimeout(()=>tone(880,.3),140);
     missionIndex++;missionKills=0;missionSpawned=false;
-    if(missionIndex>=missions.length){missionIndex=missions.length;finished=true;setTimeout(()=>{ui.ending.classList.add('visible');$('final-score').textContent=`सम्मान: ${ne(player.honor)} · कमाइ: ${money(player.cash)}`;speak('अर्जुन', dialogue.ending.text);},1200);}
+    if(missionIndex>=missions.length){missionIndex=missions.length;finished=true;setTimeout(()=>{ui.ending.classList.add('visible');$('final-score').textContent=`सम्मान: ${ne(player.honor)} · कमाइ: ${money(player.cash)}`;speak('सहिष्णु', dialogue.ending.text);},1200);}
     updateMissionUI();
   }
 
